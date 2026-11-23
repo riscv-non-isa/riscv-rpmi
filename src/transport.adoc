@@ -309,6 +309,7 @@ The application processor can also selectively disable it for a request message
 so that the platform microcontroller does not trigger the doorbell for the response
 message.
 
+[#transport_shared_memory_fastchannels]
 === Shared Memory based Fast-channels
 A fast-channel is a unidirectional shared memory channel with a dedicated RPMI
 service type. The data transmitted over a fast-channel is without any message
