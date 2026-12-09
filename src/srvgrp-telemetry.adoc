@@ -18,7 +18,7 @@ troubleshoot issues, and optimize performance and resource utilization.
 
 The RPMI Telemetry service group provides services that allow application
 processors to configure telemetry collection through platform microcontrollers
-and retrieve telemetry data from platform or system components.
+and retrieve telemetry or sensor data from platform or system components.
 
 ==== Introduction
 
@@ -33,7 +33,7 @@ of a platform or system.
 Each TDE is identified by a 32-bit integer value in the range `[0, N - 1]`,
 where `N` is the number of TDEs supported by the RPMI Telemetry service group,
 as reported by the `TELEMETRY_GET_ATTRIBUTES` service. Attributes of a TDE can
-be obtained iteratively using the `TELEMETRY_GET_TDE_ATTRIBUTES` service.
+be obtained iteratively using the `TELEMETRY_GET_TDE_DESCRIPTOR` service.
 
 For example, CPU temperature, GPU voltage, NPU power, and memory size are
 different TDEs. The values of some TDEs may be obtained from associated
@@ -117,20 +117,26 @@ A TDE captures data in one of the modes listed in the following table:
 
 ===== Telemetry Fast-channel Region
 
-The size of the telemetry fast-channel region including all the TDEs MUST be a
-multiple of 4 kB. The `size` (in bytes) and `base-address` of this region can
-be discovered using the `TELEMETRY_GET_ATTRIBUTES` service. The `base-address`
-MUST also be aligned to 4 kB.
+A platform contains one or more fast-channel regions for this service group.
 
-The offset and size of each TDE in the fast-channel region are discoverable
-through the `TELEMETRY_GET_TDE_ATTRIBUTES` service. The offset of each
-TDE in the fast-channel region MUST be 4-byte aligned. Adding the TDE offset to
-the `base-address` of the telemetry fast-channel region gives the starting
-address of the corresponding TDE fast-channel area.
+Each region is identified by a 32-bit integer value in the range `[0, N - 1]`,
+where `N` is the number of fast-channel regions used by the RPMI Telemetry
+service group, as reported by the `TELEMETRY_GET_ATTRIBUTES` service.
 
-The telemetry fast-channel region is owned by the platform microcontroller. The
-platform microcontroller writes telemetry data to the region as the data
-producer, while the application processor reads that data as the consumer.
+The base address of each fast-channel region MUST be aligned to a 4 KiB
+boundary, and its size MUST be a multiple of 4 KiB. The base address and size,
+in bytes, of each fast-channel region are discoverable through the
+`TELEMETRY_GET_FAST_CHANNEL_REGION` service.
+
+The offset and size of each TDE in a fast-channel region are discoverable
+through the `TELEMETRY_GET_TDE_DESCRIPTOR` service. The offset of each TDE in a
+fast-channel region MUST be 4-byte aligned. Adding the TDE offset to the base
+address of its fast-channel region gives the starting address of the
+corresponding TDE fast-channel area.
+
+A telemetry fast-channel region is owned by the platform microcontroller. The
+platform microcontroller writes telemetry or sensor data to the region as the
+data producer, while the application processor reads that data as the consumer.
 
 ===== Telemetry Data Element Data Unit
 
@@ -160,7 +166,7 @@ example, if `rateUnit` is `per second`, the returned value is in
 
 The `TELEMETRY_GET_ATTRIBUTES` service reports timestamp support at the service
 group level through the `TS_CTR_FREQ` value. A TDE further reports its
-timestamp support through the `TELEMETRY_GET_TDE_ATTRIBUTES` service. The RPMI
+timestamp support through the `TELEMETRY_GET_TDE_DESCRIPTOR` service. The RPMI
 Telemetry service group may support timestamping even when some TDEs do not
 provide timestamped data values.
 
@@ -246,9 +252,24 @@ can be sampled at a common interval and managed through shared configuration.
 Each TDG is identified by a 32-bit integer value in the range `[0, N - 1]`,
 where `N` is the number of TDGs supported by the RPMI Telemetry service group,
 as reported by the `TELEMETRY_GET_ATTRIBUTES` service. Attributes of a TDG can
-be obtained iteratively using the `TELEMETRY_GET_TDG_ATTRIBUTES` service.
+be obtained iteratively using the `TELEMETRY_GET_TDG_DESCRIPTOR` service.
 
-Each TDE MUST be part of exactly one TDG.
+Each TDE MUST be part of exactly one TDG, and each TDG can be of a scalar,
+multi-axis, or composite type. Regardless of the TDG type, each constituent TDE
+shares the same sampling interval and MUST also report the same TDE Descriptor
+type in `TDE_FLAGS[31:24]`, as reported by `TELEMETRY_GET_TDE_DESCRIPTOR`.
+
+- A scalar TDG contains only one TDE.
+- A multi-axis TDG contains multiple related TDEs that are naturally grouped
+  together, even if those TDEs have different units. Such a TDG MUST NOT
+  include unrelated TDEs. Each axis of a multi-axis TDG should be represented
+  as a separate TDE, with each TDE specifying its own unit of measurement and
+  other attributes. A sensor that reports uncalibrated values can report bias
+  estimates as additional measurement axes.
+- A composite TDG is neither scalar nor multi-axis. It has two or more
+  independent TDEs that share the same Component, the same Type, or both. Such
+  a TDG SHOULD NOT be formed arbitrarily; it SHOULD represent a meaningful
+  monitoring group.
 
 [#sampling-interval-format-section]
 ===== Sampling Interval Format
@@ -378,41 +399,51 @@ The following table lists the services provided by the TELEMETRY service group:
 | 2.0
 
 | 0x03
-| TELEMETRY_GET_TDE_ATTRIBUTES
+| TELEMETRY_GET_FAST_CHANNEL_REGION
 | NORMAL_REQUEST
 | 2.0
 
 | 0x04
-| TELEMETRY_GET_TDG_ATTRIBUTES
+| TELEMETRY_GET_TDE_DESCRIPTOR
 | NORMAL_REQUEST
 | 2.0
 
 | 0x05
-| TELEMETRY_GET_TDG_SAMPLING_INTERVALS
+| TELEMETRY_GET_TDG_DESCRIPTOR
 | NORMAL_REQUEST
 | 2.0
 
 | 0x06
-| TELEMETRY_START_TDG
+| TELEMETRY_GET_TDG_SAMPLING_INTERVALS
 | NORMAL_REQUEST
 | 2.0
 
 | 0x07
-| TELEMETRY_REFRESH_TDG
+| TELEMETRY_START_TDG
 | NORMAL_REQUEST
 | 2.0
 
 | 0x08
-| TELEMETRY_STOP_TDG
+| TELEMETRY_REFRESH_TDG
 | NORMAL_REQUEST
 | 2.0
 
 | 0x09
-| TELEMETRY_GET_TDG_STATUS
+| TELEMETRY_STOP_TDG
 | NORMAL_REQUEST
 | 2.0
 
 | 0x0A
+| TELEMETRY_GET_TDG_STATUS
+| NORMAL_REQUEST
+| 2.0
+
+| 0x0B
+| TELEMETRY_SET_TDG_TRIP_POINT
+| NORMAL_REQUEST
+| 2.0
+
+| 0x0C
 | TELEMETRY_RESET
 | NORMAL_REQUEST
 | 2.0
@@ -421,7 +452,179 @@ The following table lists the services provided by the TELEMETRY service group:
 [#telemetry-notifications]
 ==== Notifications
 
-This service group does not support any events for notification.
+When a client configures and enables TDG trip point notifications, the platform
+sends a `TDG_EVENT_TRIP_POINT` notification to the client when an enabled
+trip point is reached or crossed. The platform MAY consolidate multiple trip
+point crossings between successive platform evaluations into a single
+notification based on the last trip point crossed. A client MUST NOT assume
+that there is one event notification per trip point crossed.
+
+At runtime, if a TDG cannot continue its intended operation and fresh data is
+temporarily or persistently unavailable for the group or for some constituent
+TDE, the platform sends a `TDG_EVENT_OP_FAULT` notification to the client.
+Subsequently, when that TDG resumes normal operation, the platform sends a
+`TDG_EVENT_OP_RECOVERED` notification to the client. Information about the
+affected TDE, if known, and timestamps, if supported, are provided along with
+these events.
+
+[#table_telemetry_notification_events]
+.Telemetry Notification Events
+[cols="1, 3, 4, 2", width=100%, align="center", options="header"]
+|===
+| Event ID
+| Name
+| Description
+| Event Data
+
+| 0x01
+| TDG_EVENT_TRIP_POINT
+| TDG trip point notification event
+| See <<table-tdg-trip-point-data>>.
+
+| 0x02
+| TDG_EVENT_OP_FAULT
+| TDG operation fault notification event. +
+  Data for the TDG or some constituent TDE is stale after this event.
+| See <<table-tdg-op-event-data>>.
+
+| 0x03
+| TDG_EVENT_OP_RECOVERED
+| TDG operation recovered notification event. +
+  Fresh data for the TDG or some constituent TDE is provided after this event.
+| See <<table-tdg-op-event-data>>.
+|===
+
+[#table-tdg-trip-point-data]
+.Trip Point Event Data
+[cols="1, 3, 2, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| TDG_INDEX
+| uint32
+| Index of the TDG.
+
+| 1
+| TP_FLAGS
+| uint32
+| Trip point information flags.
+[cols="1, 6a", options="header"]
+!===
+! Bits
+! Description
+
+! [31:12]
+! _Reserved_ and MUST be `0`.
+
+! [11]
+! Indicates whether timestamp is provided for the trip point event.
+----
+0b0: Timestamp not provided.
+0b1: Timestamp provided.
+----
+
+! [10]
+! Indicates whether TDE index is known for the trip point event.
+----
+0b0: TDE index unknown.
+0b1: TDE index known.
+----
+
+! [9:8]
+! Direction in which the trip point was reached or crossed.
+----
+0b00: Reserved.
+0b01: Positive direction.
+0b10: Negative direction.
+0b11: Reserved.
+----
+
+! [7:0]
+! Trip point index that has been reached or crossed.
+!===
+
+| 2
+| TDE_INDEX
+| uint32
+| Index of the TDE. +
+  This field MUST be ignored if `TP_FLAGS[10]` = `0b0`.
+
+| 3
+| TS_CTR_LOW
+| uint32
+| Lower 32-bit word of the free-running timestamp counter. +
+  This field MUST be ignored if `TP_FLAGS[11]` = `0b0`.
+
+| 4
+| TS_CTR_HIGH
+| uint32
+| Upper 32-bit word of the free-running timestamp counter. +
+  This field MUST be ignored if `TP_FLAGS[11]` = `0b0`.
+|===
+
+[#table-tdg-op-event-data]
+.TDG Operation Event Data
+[cols="1, 3, 2, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| TDG_INDEX
+| uint32
+| Index of the TDG.
+
+| 1
+| OP_FLAGS
+| uint32
+| Operation information flags.
+[cols="1, 6a", options="header"]
+!===
+! Bits
+! Description
+
+! [31:2]
+! _Reserved_ and MUST be `0`.
+
+! [1]
+! Indicates whether timestamp is provided for the fault or recovery event.
+----
+0b0: Timestamp not provided.
+0b1: Timestamp provided.
+----
+
+! [0]
+! Indicates whether TDE index is known for the fault or recovery event.
+----
+0b0: TDE index unknown.
+0b1: TDE index known.
+----
+!===
+
+| 2
+| TDE_INDEX
+| uint32
+| Index of the TDE. +
+  This field MUST be ignored if `OP_FLAGS[0]` = `0b0`.
+
+| 3
+| TS_CTR_LOW
+| uint32
+| Lower 32-bit word of the free-running timestamp counter. +
+  This field MUST be ignored if `OP_FLAGS[1]` = `0b0`.
+
+| 4
+| TS_CTR_HIGH
+| uint32
+| Upper 32-bit word of the free-running timestamp counter. +
+  This field MUST be ignored if `OP_FLAGS[1]` = `0b0`.
+|===
 
 ==== Service: TELEMETRY_ENABLE_NOTIFICATION (SERVICE_ID: 0x01)
 
@@ -438,7 +641,7 @@ Refer to <<table_common_ennotification_request_data>> for Request Data and
 ==== Service: TELEMETRY_GET_ATTRIBUTES (SERVICE_ID: 0x02)
 
 This service allows a client to obtain RPMI Telemetry service group-level
-information, including details about fast-channel region of the service group,
+information, including the number of fast-channel regions in the service group,
 the number of supported TDEs, the number of supported TDGs, the timestamp
 counter frequency, and the timestamp counter width.
 
@@ -473,36 +676,26 @@ counter frequency, and the timestamp counter width.
 - Other errors: <<table_error_codes>>.
 
 | 1
-| TFC_ADDR_LOW
+| NUM_FC_REGIONS
 | uint32
-| Lower 32-bit word of the telemetry fast-channel region physical address.
+| Number of fast-channel regions.
 
 | 2
-| TFC_ADDR_HIGH
-| uint32
-| Upper 32-bit word of the telemetry fast-channel region physical address.
-
-| 3
-| TFC_SIZE
-| uint32
-| Telemetry fast-channel region size in bytes (4 kB aligned).
-
-| 4
 | NUM_TDE
 | uint32
 | Number of supported TDEs.
 
-| 5
+| 3
 | NUM_TDG
 | uint32
 | Number of supported TDGs.
 
-| 6
+| 4
 | TS_CTR_FREQ
 | uint32
 | Timestamp counter frequency in `Hz`.
 
-| 7
+| 5
 | TS_CTR_WIDTH
 | uint32
 | This field is expressed in bits. For an `n`-bit free-running counter, this
@@ -511,24 +704,21 @@ counter frequency, and the timestamp counter width.
   the counter rolls over. +
   This field MUST be ignored if timestamping is not supported.
 
-| 8:13
+| 6:13
 | FLAGS
-| uint32[6]
+| uint32[8]
 | _Reserved_ and MUST be `0`.
 |===
 
 NOTE: A `TS_CTR_FREQ` value of `0` means timestamping is not supported, in
       which case `TS_CTR_WIDTH` is irrelevant.
 
-==== Service: TELEMETRY_GET_TDE_ATTRIBUTES (SERVICE_ID: 0x03)
+==== Service: TELEMETRY_GET_FAST_CHANNEL_REGION (SERVICE_ID: 0x03)
 
-This service allows a client to obtain the attributes of a TDE, including the
-fast-channel region offset and size for the TDE data; the TDE Component and its
-instance; the TDE Type and its instance; the TDE data capture mode and data
-unit; the associated TDG; its flags, including whether it supports timestamped
-telemetry data values; and the TDE name.
+This service allows a client to obtain details about a fast-channel region,
+including its base address and size.
 
-[#table_telemetry_get_tde_attr_request_data]
+[#table_telemetry_get_fcregion_request_data]
 .Request Data
 [cols="1, 3, 2, 7a", width=100%, align="center", options="header"]
 |===
@@ -538,12 +728,12 @@ telemetry data values; and the TDE name.
 | Description
 
 | 0
-| TDE_INDEX
+| FC_REGION_INDEX
 | uint32
-| Index of the TDE.
+| Index of the fast-channel region.
 |===
 
-[#table_telemetry_get_tde_attr_response_data]
+[#table_telemetry_get_fcregion_response_data]
 .Response Data
 [cols="1, 3, 2, 7a", width=100%, align="center", options="header"]
 |===
@@ -565,18 +755,118 @@ telemetry data values; and the TDE name.
 ! Service completed successfully.
 
 ! RPMI_ERR_INVALID_PARAM
-! `TDE_INDEX` is invalid.
+! `FC_REGION_INDEX` is invalid.
 !===
 - Other errors: <<table_error_codes>>.
 
-| 1:12
-| ATTR_DESC
-| uint32[12]
-| TDE attributes description. Refer to <<tde-attr-desc-format>> for details.
+| 1
+| FC_ADDR_LOW
+| uint32
+| Lower 32-bit word of the fast-channel region physical address (4 KiB aligned).
+
+| 2
+| FC_ADDR_HIGH
+| uint32
+| Upper 32-bit word of the fast-channel region physical address.
+
+| 3
+| FC_SIZE
+| uint32
+| Fast-channel region size in bytes (4 KiB aligned).
 |===
 
-[#tde-attr-desc-format]
-.TDE Attributes Description Format
+==== Service: TELEMETRY_GET_TDE_DESCRIPTOR (SERVICE_ID: 0x04)
+
+This service allows a client to obtain a TDE Descriptor, beginning with the
+Base Descriptor that contains information common to all TDEs. This includes the
+TDE Descriptor type, TDE data type signedness, and support for timestamped data
+values; the fast-channel region offset and size for the data associated with
+the TDE; the TDE Component and its instance; the TDE Type and its instance; the
+TDE data capture mode and data unit; the associated TDG; and the TDE name.
+
+For a Sensor Descriptor (see the TDE Descriptor type under `TDE_FLAGS` below),
+this service appends sensor-specific attributes to the Base Descriptor. These
+attributes indicate whether the TDE is a scalar TDE or a constituent of a
+multi-axis TDG, the number of measurement axes for a multi-axis TDG, and the
+number of supported trip points. They also describe the TDE power, resolution,
+minimum range, and maximum range, including whether each attribute is
+supported and the value of each supported attribute.
+
+If the total number of words required to return the complete TDE Descriptor
+exceeds the number of words available in one message DATA field, then the
+`REMAINING` and `RETURNED` fields MUST be set accordingly.
+
+[#table_telemetry_get_tde_desc_request_data]
+.Request Data
+[cols="1, 3, 2, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| TDE_INDEX
+| uint32
+| Index of the TDE.
+
+| 1
+| WORD_INDEX
+| uint32
+| Word index in the TDE Descriptor array at which to start returning data.
+|===
+
+[#table_telemetry_get_tde_desc_response_data]
+.Response Data
+[cols="1, 3, 2, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+[cols="6, 5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! `TDE_INDEX` or `WORD_INDEX` is invalid.
+!===
+- Other errors: <<table_error_codes>>.
+
+| 1
+| REMAINING
+| uint32
+| Number of response words remaining after this call.
+
+| 2
+| RETURNED
+| uint32
+| Number of response words returned in this call.
+
+| 3:(N+2)
+| TDE_DESC_PART
+| uint32[N]
+| Part of the TDE Descriptor array containing `N` response words, starting from
+  `WORD_INDEX`, where `N` = `RETURNED`. +
+  Refer to <<tde-base-desc-format>> and <<tde-sensor-desc-format>> for details.
+|===
+
+`WORD_INDEX` MUST be `0` for the first call for a given `TDE_INDEX`. The
+application processor MUST call this service repeatedly with the same
+`TDE_INDEX` and the appropriate `WORD_INDEX` until the entire TDE Descriptor
+has been returned, as indicated by a `REMAINING` value of `0`.
+
+[#tde-base-desc-format]
+.TDE Base Descriptor Format
 [cols="1, 3, 2, 7a", width=100%, align="center", options="header"]
 |===
 | Word
@@ -593,7 +883,15 @@ telemetry data values; and the TDE name.
 ! Bits
 ! Description
 
-! [31:3]
+! [31:24]
+! TDE Descriptor type.
+----
+0x00: Base Descriptor.
+0x01: Sensor Descriptor.
+0x02-0xFF: Reserved for future use.
+----
+
+! [23:3]
 ! _Reserved_ and MUST be `0`.
 
 ! [2:1]
@@ -618,7 +916,9 @@ telemetry data values; and the TDE name.
 | 1
 | TDE_TDG_INDEX
 | uint32
-| Index of the associated TDG.
+| Index of the associated TDG. The fast-channel region index of the TDG, as
+  reported by `TELEMETRY_GET_TDG_DESCRIPTOR`, is the fast-channel region for
+  the TDE.
 
 | 2
 | TDE_FC_OFFSET
@@ -706,13 +1006,140 @@ NOTE: TDE timestamp support is meaningful only if the `TELEMETRY_GET_ATTRIBUTES`
       service reports a non-zero `TS_CTR_FREQ` value. Some TDEs may support
       timestamps, while others may not.
 
-==== Service: TELEMETRY_GET_TDG_ATTRIBUTES (SERVICE_ID: 0x04)
+[#tde-sensor-desc-format]
+.TDE Sensor Descriptor Format
+[cols="1, 3, 2, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
 
-This service allows a client to obtain the attributes of a TDG, including the
-sampling interval format, the number of supported sampling intervals, the
-number of implementation-specific configuration words, and the TDG name.
+| 0:11
+| BASE_DESC
+| uint32[12]
+| Base Descriptor words. Refer to <<tde-base-desc-format>> for details.
 
-[#table_telemetry_get_tdg_attr_request_data]
+| 12
+| SENSOR_FLAGS
+| uint32
+| Sensor flags.
+[cols="1, 6a", options="header"]
+!===
+! Bits
+! Description
+
+! [31:24]
+! Axis index in the range `[0, N - 1]`, where `N` is the number of measurement
+  axes reported in `TDG_FLAGS[31:24]` by `TELEMETRY_GET_TDG_DESCRIPTOR` for a
+  multi-axis TDG that contains this TDE. This field MUST be ignored if
+  `SENSOR_FLAGS[0]` = `0b0`.
+
+! [23:16]
+! Number of trip points supported.
+
+! [15:5]
+! _Reserved_ and MUST be `0`.
+
+! [4]
+! Maximum range.
+----
+0b0: Value not reported.
+0b1: Value reported.
+----
+
+! [3]
+! Minimum range.
+----
+0b0: Value not reported.
+0b1: Value reported.
+----
+
+! [2]
+! Resolution.
+----
+0b0: Value not reported.
+0b1: Value reported.
+----
+
+! [1]
+! Power.
+----
+0b0: Value not reported.
+0b1: Value reported.
+----
+
+! [0]
+! Composition.
+----
+0b0: Scalar TDE.
+0b1: Constituent TDE of a multi-axis TDG.
+----
+!===
+
+| 13
+| POWER
+| uint32
+| Average power in microwatts (`uW`) consumed by the sensor according to its
+  specification when it is active.
+
+| 14
+| RESOLUTION
+| uint32
+| Resolution of the sensor.
+
+| 15
+| MIN_RANGE_LOW
+| uint32
+| Lower 32-bit word of the minimum value that can be measured by the sensor.
+
+| 16
+| MIN_RANGE_HIGH
+| uint32
+| Upper 32-bit word of the minimum value that can be measured by the sensor.
+
+| 17
+| MAX_RANGE_LOW
+| uint32
+| Lower 32-bit word of the maximum value that can be measured by the sensor.
+
+| 18
+| MAX_RANGE_HIGH
+| uint32
+| Upper 32-bit word of the maximum value that can be measured by the sensor.
+|===
+
+The `MIN_RANGE_(LOW/HIGH)` and `MAX_RANGE_(LOW/HIGH)` field values are encoded
+so that each combined value is interpreted correctly as either a `uint64` or an
+`int64` value. The signedness of these values is reported in `TDE_FLAGS[2:1]`
+by `TELEMETRY_GET_TDE_DESCRIPTOR`.
+
+Resolution, minimum range, and maximum range values use the unit reported in
+`TDE_DCMODE_DUNIT` by `TELEMETRY_GET_TDE_DESCRIPTOR`. The fields `POWER`,
+`RESOLUTION`, `MIN_RANGE_(LOW/HIGH)`, and `MAX_RANGE_(LOW/HIGH)` MUST be
+ignored when their corresponding validity bits `SENSOR_FLAGS[1]`,
+`SENSOR_FLAGS[2]`, `SENSOR_FLAGS[3]`, and `SENSOR_FLAGS[4]` are `0b0`,
+respectively.
+
+NOTE: For a multi-axis TDG, the `POWER` field value may not be available per
+      axis. If it is available at the TDG level, the TDE with axis index 0 can
+      be used to report it, and it should then be interpreted as applying to
+      the TDG as a whole rather than to that axis.
+
+==== Service: TELEMETRY_GET_TDG_DESCRIPTOR (SERVICE_ID: 0x05)
+
+This service allows a client to obtain a TDG Descriptor that contains the
+number of measurement axes, the number of supported trip points, the TDG type,
+the number of implementation-specific configuration words, the sampling
+interval format, the number of supported sampling intervals, the TDG name, the
+TDG fast-channel region index, the number of constituent TDEs, and the list of
+constituent TDE indices.
+
+If the total number of words required to return the complete TDG Descriptor
+exceeds the number of words available in one message DATA field, then the
+`REMAINING` and `RETURNED` fields MUST be set accordingly.
+
+[#table_telemetry_get_tdg_desc_request_data]
 .Request Data
 [cols="1, 3, 2, 7a", width=100%, align="center", options="header"]
 |===
@@ -725,9 +1152,14 @@ number of implementation-specific configuration words, and the TDG name.
 | TDG_INDEX
 | uint32
 | Index of the TDG.
+
+| 1
+| WORD_INDEX
+| uint32
+| Word index in the TDG Descriptor array at which to start returning data.
 |===
 
-[#table_telemetry_get_tdg_attr_response_data]
+[#table_telemetry_get_tdg_desc_response_data]
 .Response Data
 [cols="1, 3, 2, 7a", width=100%, align="center", options="header"]
 |===
@@ -749,18 +1181,35 @@ number of implementation-specific configuration words, and the TDG name.
 ! Service completed successfully.
 
 ! RPMI_ERR_INVALID_PARAM
-! `TDG_INDEX` is invalid.
+! `TDG_INDEX` or `WORD_INDEX` is invalid.
 !===
 - Other errors: <<table_error_codes>>.
 
-| 1:6
-| TDG_ATTR
-| uint32[6]
-| Attributes of TDG. Refer to <<tdg-attr-desc-format>> for details.
+| 1
+| REMAINING
+| uint32
+| Number of response words remaining after this call.
+
+| 2
+| RETURNED
+| uint32
+| Number of response words returned in this call.
+
+| 3:(N+2)
+| TDG_DESC_PART
+| uint32[N]
+| Part of the TDG Descriptor array containing `N` response words, starting from
+  `WORD_INDEX`, where `N` = `RETURNED`. +
+  Refer to <<tdg-desc-format>> for details.
 |===
 
-[#tdg-attr-desc-format]
-.TDG Attributes Description Format
+`WORD_INDEX` MUST be `0` for the first call for a given `TDG_INDEX`. The
+application processor MUST call this service repeatedly with the same
+`TDG_INDEX` and the appropriate `WORD_INDEX` until the entire TDG
+Descriptor has been returned, as indicated by a `REMAINING` value of `0`.
+
+[#tdg-desc-format]
+.TDG Descriptor Format
 [cols="1, 3, 2, 7a", width=100%, align="center", options="header"]
 |===
 | Word
@@ -777,8 +1226,25 @@ number of implementation-specific configuration words, and the TDG name.
 ! Bits
 ! Description
 
-! [31:5]
+! [31:24]
+! Number of measurement axes in the range +
+  `[2, 255]`. Use this field only if `TDG_FLAGS[6:5]` reports this TDG as
+  multi-axis type.
+
+! [23:16]
+! Number of trip points supported.
+
+! [15:7]
 ! _Reserved_ and MUST be `0`.
+
+! [6:5]
+! TDG type.
+----
+0b00: Reserved.
+0b01: Scalar.
+0b10: Composite.
+0b11: Multi-axis.
+----
 
 ! [4:2]
 ! Number of implementation-specific configuration words.
@@ -803,13 +1269,39 @@ number of implementation-specific configuration words, and the TDG name.
 | TDG_NAME
 | uint8[16]
 | Name of the TDG, a NULL-terminated ASCII string up to 16 bytes.
+
+| 6
+| FC_REGION_INDEX
+| uint32
+| Index of the fast-channel region associated with the TDG. +
+  All constituent TDEs MUST occupy space within this region.
+
+| 7
+| TDG_NUM_TDE
+| uint32
+| Number of constituent TDEs in this TDG.
+
+| 8:(N+7)
+| TDE_LIST
+| uint32[N]
+| List of `N` constituent TDE indices, where `N` = `TDG_NUM_TDE`.
 |===
 
-==== Service: TELEMETRY_GET_TDG_SAMPLING_INTERVALS (SERVICE_ID: 0x05)
+For scalar TDGs, if trip points are supported by the constituent TDE, the
+non-zero trip point count is reported in `SENSOR_FLAGS[23:16]`. Regardless,
+`TDG_FLAGS[23:16]` MUST be `0`.
+
+For multi-axis TDGs, trip points MAY be supported by either one or more
+constituent TDEs or by the TDG, but not both. If one or more constituent TDEs
+support trip points, each supporting TDE reports its non-zero trip point count
+in `SENSOR_FLAGS[23:16]`, and `TDG_FLAGS[23:16]` MUST be `0`. If the TDG
+supports trip points, `TDG_FLAGS[23:16]` reports the non-zero trip point count.
+
+==== Service: TELEMETRY_GET_TDG_SAMPLING_INTERVALS (SERVICE_ID: 0x06)
 
 This service allows a client to obtain the sampling intervals supported by a
 TDG. The number and format of returned sampling intervals depend on the
-corresponding values reported by the `TELEMETRY_GET_TDG_ATTRIBUTES` service.
+corresponding values reported by the `TELEMETRY_GET_TDG_DESCRIPTOR` service.
 
 For discrete format, `INTERVAL_INDEX` is the index of the first sampling
 interval value returned in the array of sampling intervals. For linear range
@@ -909,17 +1401,18 @@ by a `REMAINING` value of `0`.
   Refer to <<sampling-interval-format-section>> for details.
 |===
 
-==== Service: TELEMETRY_START_TDG (SERVICE_ID: 0x06)
+==== Service: TELEMETRY_START_TDG (SERVICE_ID: 0x07)
 
 This service allows a client to start capturing TDG data based on the
 requested configuration. Data for the constituent TDEs is provided at the
-fast-channel region offsets reported by the `TELEMETRY_GET_TDE_ATTRIBUTES`
+fast-channel region offsets reported by the `TELEMETRY_GET_TDE_DESCRIPTOR`
 service for those TDEs. The client is responsible for providing the correct
 number of implementation-specific configuration words and their values.
 
 When this service is invoked, each constituent TDE's Data Sequence Counter
 begins at `0`. The client can request either single-sample or continuous
-sampling.
+sampling. For each sampling cycle, the platform samples the TDEs in the order
+specified by the `TDE_LIST` returned by `TELEMETRY_GET_TDG_DESCRIPTOR`.
 
 - In single-sample mode, the platform samples each TDE once, updates its
   fast-channel content and Data Sequence Counter, stops the TDG, and then
@@ -977,7 +1470,7 @@ sampling.
 | IMPL_CFG_WORDS
 | uint32[N]
 | `N` implementation-specific configuration words, where `N` = `TDG_FLAGS[4:2]`
-  as reported by the `TELEMETRY_GET_TDG_ATTRIBUTES` service. +
+  as reported by the `TELEMETRY_GET_TDG_DESCRIPTOR` service. +
   This field MUST be ignored if `N` = `0`.
 |===
 
@@ -1013,7 +1506,7 @@ sampling.
 - Other errors: <<table_error_codes>>.
 |===
 
-==== Service: TELEMETRY_REFRESH_TDG (SERVICE_ID: 0x07)
+==== Service: TELEMETRY_REFRESH_TDG (SERVICE_ID: 0x08)
 
 This service allows a client to initiate on-demand sampling by the platform
 microcontroller to obtain updated data for the TDG. Each constituent TDE Data
@@ -1065,7 +1558,7 @@ Sequence Counter is updated according to the sequencing requirements defined in
 - Other errors: <<table_error_codes>>.
 |===
 
-==== Service: TELEMETRY_STOP_TDG (SERVICE_ID: 0x08)
+==== Service: TELEMETRY_STOP_TDG (SERVICE_ID: 0x09)
 
 This service allows a client to stop data capture for the specified TDG and
 either retain or clear the fast-channel region content of its constituent TDEs,
@@ -1137,7 +1630,7 @@ Sequence Counters of the constituent TDEs are no longer updated.
 - Other errors: <<table_error_codes>>.
 |===
 
-==== Service: TELEMETRY_GET_TDG_STATUS (SERVICE_ID: 0x09)
+==== Service: TELEMETRY_GET_TDG_STATUS (SERVICE_ID: 0x0A)
 
 This service allows a client to obtain the current status of a TDG.
 
@@ -1212,17 +1705,168 @@ This service allows a client to obtain the current status of a TDG.
 | IMPL_CFG_WORDS
 | uint32[N]
 | `N` implementation-specific configuration words, where `N` = `TDG_FLAGS[4:2]`
-  as reported by `TELEMETRY_GET_TDG_ATTRIBUTES`. +
-  This field MUST be ignored if `STATUS_FLAGS[0]` = `0b0` or if `N` = `0`.
+  as reported by `TELEMETRY_GET_TDG_DESCRIPTOR`. This field MUST be ignored if
+  `STATUS_FLAGS[0]` = `0b0` or if `N` = `0`.
 |===
 
-==== Service: TELEMETRY_RESET (SERVICE_ID: 0x0A)
+==== Service: TELEMETRY_SET_TDG_TRIP_POINT (SERVICE_ID: 0x0B)
 
-This service allows a client to stop all TDGs, clear the configuration set by
-`TELEMETRY_START_TDG`, and clear the telemetry fast-channel region.
+This service allows a client to configure and enable a trip point for a TDG,
+or to disable a previously enabled trip point. If more than one trip point is
+supported by a TDG, then separate calls are required for each trip point.
+
+To receive `TDG_EVENT_TRIP_POINT` notifications, the client MUST subscribe to
+the event at the service group level using `TELEMETRY_ENABLE_NOTIFICATION`. The
+notification is sent only if the TDG has been started using
+`TELEMETRY_START_TDG`. If at least one trip point has been configured and
+enabled by this service, the platform MUST send a `TDG_EVENT_TRIP_POINT`
+notification to the client when an enabled trip point is reached or crossed.
+The platform MAY consolidate multiple trip point crossings between successive
+platform evaluations into a single notification based on the last trip point
+crossed. A client MUST NOT assume that there is one event notification per trip
+point crossed.
+
+`TDG_EVENT_TRIP_POINT` notifications are disabled by default at boot time for
+every TDG and at runtime for a particular TDG after the `TELEMETRY_STOP_TDG`
+service has been invoked on that TDG. The trip point configuration is retained
+when the TDG is stopped and subsequently restarted.
+
+Trip points are supported only for TDGs that are scalar or multi-axis with all
+constituent TDEs reporting `TDE_FLAGS[31:24]` as the Sensor Descriptor type.
+
+- If a constituent TDE supports trip points, the trip point index belongs to
+  that specific TDE within the TDG; otherwise, the index belongs to the TDG.
+
+- TDG-level trip points are supported only when all applicable axes have the
+  same data signedness, base unit, unit modifier, and rate unit, and the
+  trigger value is valid for those axes.
+
+[#table_telemetry_set_tdg_tp_request_data]
+.Request Data
+[cols="1, 3, 2, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| TDG_INDEX
+| uint32
+| Index of the TDG for which to set trip point.
+
+| 1
+| TDE_INDEX
+| uint32
+| Index of the constituent TDE for which to set trip point.
+
+  - For scalar TDGs, this `TDE_INDEX` MUST be ignored. If trip points are
+    supported by the constituent TDE, the non-zero trip point count is reported
+    in `SENSOR_FLAGS[23:16]`.
+
+  - For multi-axis TDGs, trip points MAY be supported by either one or more
+    constituent TDEs or the TDG, but not both. If one or more constituent TDEs
+    support trip points, each supporting TDE reports its non-zero trip point
+    count in `SENSOR_FLAGS[23:16]`, and `TDE_INDEX` selects the target TDE. If
+    trip points are supported by the TDG, the non-zero trip point count is
+    reported in `TDG_FLAGS[23:16]`, and `TDE_INDEX` MUST be ignored.
+
+| 2
+| TP_FLAGS
+| uint32
+| Trip point flags.
+[cols="1, 6a", options="header"]
+!===
+! Bits
+! Description
+
+! [31:10]
+! _Reserved_ and MUST be `0`.
+
+! [9:8]
+! Event control for the trip point index. +
+  When enabling events, this field specifies the direction in which the sampled
+  value reaches or crosses the trip point.
+----
+0b00: Disable events.
+0b01: Positive direction.
+0b10: Negative direction.
+0b11: Any direction.
+----
+
+! [7:0]
+! Trip point index in the range `[0, N - 1]`.
+
+  - For TDE-level trip points, `N` is the number of supported trip points
+    reported in `SENSOR_FLAGS[23:16]` by `TELEMETRY_GET_TDE_DESCRIPTOR`.
+
+  - For TDG-level trip points, `N` is the number of supported trip points
+    reported in `TDG_FLAGS[23:16]` by `TELEMETRY_GET_TDG_DESCRIPTOR`.
+!===
+
+| 3
+| TP_VAL_LOW
+| uint32
+| Lower 32-bit word of the trip point trigger value. +
+  This field MUST be ignored if `TP_FLAGS[9:8]` = `0b00`.
+
+| 4
+| TP_VAL_HIGH
+| uint32
+| Upper 32-bit word of the trip point trigger value. +
+  This field MUST be ignored if `TP_FLAGS[9:8]` = `0b00`.
+|===
+
+The `TP_VAL_(LOW/HIGH)` field values MUST be encoded so that the combined value
+is interpreted correctly as either a `uint64` or an `int64` value. The combined
+value MUST also be within the minimum and maximum range values reported by the
+TDE Sensor Descriptor, and it MUST be valid for all applicable constituent TDEs.
+The signedness of the value is reported in `TDE_FLAGS[2:1]`, and the unit is
+reported in `TDE_DCMODE_DUNIT` by `TELEMETRY_GET_TDE_DESCRIPTOR`.
+
+[#table_telemetry_set_tdg_tp_response_data]
+.Response Data
+[cols="1, 3, 2, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+[cols="6, 5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! `TDG_INDEX`, `TDE_INDEX`, the trip point index, or the trip point value is
+  invalid. Possible causes include unsupported trip points for the specified
+  TDG or TDE, a trigger value outside the supported range, or an attempt to
+  configure trip points for a composite TDG.
+!===
+- Other errors: <<table_error_codes>>.
+|===
+
+==== Service: TELEMETRY_RESET (SERVICE_ID: 0x0C)
+
+This service allows a client to stop all TDGs, clear the configurations set by
+`TELEMETRY_START_TDG` and `TELEMETRY_SET_TDG_TRIP_POINT`, remove telemetry
+event subscriptions, and clear all telemetry fast-channel regions.
 
 To resume data collection for a TDG, the client MUST start that TDG using
 `TELEMETRY_START_TDG` with the desired configuration.
+
+If the client wants to receive supported notification events, it MUST subscribe
+again using `TELEMETRY_ENABLE_NOTIFICATION`. To resume trip point monitoring,
+the client MUST also reconfigure the desired trip points using
+`TELEMETRY_SET_TDG_TRIP_POINT`.
 
 [#table_telemetry_reset_request_data]
 .Request Data
