@@ -65,6 +65,10 @@ other issues that can lead to race conditions.
 All data sent or received through the RPMI shared memory transport must follow
 little-endian byte-order.
 
+Memory attributes, cacheability, data coherency, and data byte-order details
+mentioned above apply to all fast-channel use cases across the various service
+groups, unless specified otherwise.
+
 The <<transport_shared_memory_arch>> below shows the high-level architecture
 of the RPMI shared memory transport. The layout and attributes of an RPMI shared
 memory transport may be static for the platform microcontroller but must be
