@@ -17,21 +17,21 @@ running a trusted OS that provides, directly or via hosted Trusted Applications
 (TAs), security-sensitive services such as key management, cryptographic
 operations, hardware-bound decoding of DRM-protected data streams, etc.
 
-Throughout this chapter, REEs and TEEs mean the same as described by the Global
-Platform TEE System Architecture cite:[GPArch13].
+Throughout this chapter, REEs and TEEs mean the same as described by the
+GlobalPlatform TEE System Architecture cite:[GPArch13].
 
 The TEE service group defines RPMI services enabling the interaction of REEs and
 TEEs in a system where Hypervisor-level software can be optionally present in
 one or both domains.
 
-No assumption is being made for the isolation technology, or collection thereof,
-used to separate the runtime execution of REEs and TEEs. No explicit reference
-is made to a system in which more than two domains exist, and the usage of the
-proposed services does not explore such a system.
+No assumption is made for the isolation technology, or collection thereof, used
+to separate the runtime execution of REEs and TEEs. Systems containing more than
+two isolation domains are outside the scope of this specification.
 
 In line with the accepted model for REE and TEE execution, the scheduling
-assumption that a TEE and its hypervisor run only when explicitly invoked by an
-REE (and/or its hypervisor) or in order to serve interrupts it has registered.
+assumption is that a TEE and its hypervisor run only when explicitly invoked by
+an REE (and/or its hypervisor) or in order to serve interrupts they have
+registered.
 
 This yields an execution model in which the REE domain routinely controls all
 the harts in the system and invokes the TEE domain to synchronously process
@@ -39,22 +39,33 @@ individual requests. When an interrupt registered by the TEE domain fires upon
 the application processor, its servicing by the TEE domain takes priority over
 any currently running REE task on the same hart.
 
-This service group describes RPMI services to allow the discovery of the REE/TEE
-topology, sharing, lending and donating memory between REEs and TEEs, raising
-asynchronous signals and sending synchronous messages between REEs and TEEs. The
-RPMI services here defined allow multiple combinations of REEs and TEEs to work
-together (single REE with single TEE, multiple REEs with single TEE, multiple
-REEs with multiple TEEs) and interoperate with different hypervisor and firmware
-implementations as long as they all support and implement these services.
+This service group describes RPMI services enabling the following
+functionalities:
 
-The implementation of the TEE service group in hypervisors and M-Mode firmware
+- Discovery of the system REE/TEE topology and keeping track of it at runtime as
+it changes as a result of execution environments being started, stopped or
+moving through a chain of bootloaders.
+
+- Raising and retrieving asynchronous signals to and from REEs and TEEs.
+
+- Sharing, lending and donation of memory between REEs and TEEs.
+
+- Sending of synchronous messages between REEs and TEEs.
+
+The RPMI services here defined allow multiple combinations of REEs and TEEs to
+work together (single REE with single TEE, multiple REEs with single TEE,
+multiple REEs with multiple TEEs) and interoperate with different hypervisor and
+firmware implementations as long as they all support and implement these
+services.
+
+The implementation of the TEE service group in hypervisors and M-mode firmware
 is referred to as the TEE framework, or simply framework.
 
-The <<table_tee_services>> table lists the services in the TEE service group:
+The <<table_tee_services>> lists the services in the TEE service group:
 
 [#table_tee_services]
 .TEE Services
-[cols="1, 3, 2, 1", width=100%, align="center", options="header"]
+[cols="1, 4, 2, 1", width=100%, align="center", options="header"]
 |===
 | Service ID
 | Service Name
@@ -77,81 +88,101 @@ The <<table_tee_services>> table lists the services in the TEE service group:
 | 2.0
 
 | 0x04
-| TEE_EXIT
+| TEE_PROBE_SELF
 | NORMAL_REQUEST
 | 2.0
 
 | 0x05
-| TEE_SIGNAL_BUS_SETUP
+| TEE_PROBE_ENDPOINT
 | NORMAL_REQUEST
 | 2.0
 
 | 0x06
-| TEE_SIGNAL_BUS_TEARDOWN
+| TEE_PROBE_MEMORY_PARCEL
 | NORMAL_REQUEST
 | 2.0
 
 | 0x07
-| TEE_SIGNAL_RAISE
+| TEE_PROBE_MEMORY_PARCEL_MEMORY
 | NORMAL_REQUEST
 | 2.0
 
 | 0x08
-| TEE_SIGNAL_RETRIEVE
+| TEE_PROBE_SERVICE
 | NORMAL_REQUEST
 | 2.0
 
 | 0x09
-| TEE_MEMORY_PARCEL_CREATE
+| TEE_SIGNAL_BUS_SETUP
 | NORMAL_REQUEST
 | 2.0
 
 | 0x0A
-| TEE_MEMORY_PARCEL_ACCEPT
+| TEE_SIGNAL_BUS_TEARDOWN
 | NORMAL_REQUEST
 | 2.0
 
 | 0x0B
-| TEE_MEMORY_PARCEL_RELEASE
+| TEE_SIGNAL_RAISE
 | NORMAL_REQUEST
 | 2.0
 
 | 0x0C
-| TEE_MEMORY_PARCEL_RECLAIM
+| TEE_SIGNAL_RETRIEVE
 | NORMAL_REQUEST
 | 2.0
 
 | 0x0D
-| TEE_MEMORY_SEGMENT_SEND
+| TEE_MEMORY_PARCEL_CREATE
 | NORMAL_REQUEST
 | 2.0
 
 | 0x0E
-| TEE_MEMORY_SEGMENT_RECEIVE
+| TEE_MEMORY_PARCEL_APPEND
 | NORMAL_REQUEST
 | 2.0
 
 | 0x0F
-| TEE_REGISTER_FOR_LIFECYCLE_INFO
+| TEE_MEMORY_PARCEL_ACCEPT
 | NORMAL_REQUEST
 | 2.0
 
 | 0x10
-| TEE_ON_START_INFO
+| TEE_MEMORY_PARCEL_ACCEPT_MEMORY
 | NORMAL_REQUEST
 | 2.0
 
 | 0x11
-| TEE_ON_SHUTDOWN_INFO
+| TEE_MEMORY_PARCEL_RELEASE
 | NORMAL_REQUEST
 | 2.0
 
 | 0x12
-| TEE_ON_CHANGED_INFO
+| TEE_MEMORY_PARCEL_RECLAIM
 | NORMAL_REQUEST
 | 2.0
 
 | 0x13
+| TEE_REGISTER_FOR_LIFECYCLE_INFO
+| NORMAL_REQUEST
+| 2.0
+
+| 0x14
+| TEE_ON_START_INFO
+| NORMAL_REQUEST
+| 2.0
+
+| 0x15
+| TEE_ON_SHUTDOWN_INFO
+| NORMAL_REQUEST
+| 2.0
+
+| 0x16
+| TEE_ON_CHANGED_INFO
+| NORMAL_REQUEST
+| 2.0
+
+| 0x17
 | TEE_CALL
 | NORMAL_REQUEST
 | 2.0
@@ -165,36 +196,229 @@ both in the framework and in REEs/TEEs and their invocation can always fail with
 an RPMI_ERR_NOT_SUPPORTED error.
 
 [#tee-endpoints-and-proxies]
-==== Endpoints and proxies
+==== Endpoints and Proxies
 
 It is possible for an REE or TEE to contain multiple proxied endpoints, or even
 for the framework itself to contain proxied endpoints, i.e. entities with a
-unique identity to which messages can be routed to, irrespective of their
+unique identity to which messages can be routed, irrespective of their
 physical location inside a specific REE or TEE operating system, which proxies
 them. Proxied endpoints can be used to represent special secure runtime modes
-for on-device accelerators, with whom memory can be shared, donated or lent at
+for on-device accelerators, with which memory can be shared, donated or lent at
 runtime to model and implement complex secure use cases.
 
 All endpoints, proxied or physical, are given a unique identity by the framework.
-The mechanism by which this happens is outside of the scope of this document.
+The mechanism by which this happens is outside the scope of this specification.
 
 All proxied endpoints exist within some physical endpoint, i.e. an REE or TEE.
 The physical endpoint where they reside is usually referred to as their proxy.
+When a proxied endpoint is contained within a framework element (e.g. hypervisor
+or M-mode firmware), that environment is described and treated by the framework
+as a physical endpoint, classified as REE or TEE based on its capacity to
+self-schedule (REE) or need to rely on an external scheduling element (TEE).
 
-Most of the services described in this document apply to all endpoints, whether
+Most of the services described in this service group apply to all endpoints, whether
 they are physical or proxied, TEEs or REEs; in all such cases, the word
-endpoint is used throughout the document instead of explicitly calling out
+endpoint is used throughout this service group instead of explicitly calling out
 whether the reference is to a TEE or an REE, a physical or proxied entity.
 
 When referring to physical entities rather than generic endpoints, the REE and
 TEE terms will be used explicitly.
+
+[#tee-memory-management]
+==== Memory Parcels
+
+A memory parcel is a structured description of a memory management operation
+between a number of endpoints that the framework needs to mediate and enforce.
+It is identified by a unique number, refers to one or more contiguous memory
+regions and a list of endpoints whose access to that memory will be changed
+as a result of it.
+
+A memory parcel describes one of three operations:
+
+- Memory donation, in which the owner of one or more memory regions is
+transferring their ownership to another individual endpoint. The original owner
+does not retain any access to the memory, and cannot reclaim the memory
+back at a later time after it has been accepted.
+
+- Memory sharing, in which an endpoint which has access to one or more memory
+regions grants access rights to other endpoints, while optionally changing its
+own access rights to it. The memory can be later reclaimed with the original
+access rights.
+
+- Memory lending, which is a corner case of memory sharing, in which the
+endpoint does not have any residual access to the memory, but can reclaim it
+later.
+
+Memory parcels are created using the TEE_MEMORY_PARCEL_CREATE service. If the
+transport buffer does not allow the full description of the memory associated
+with a memory parcel to be passed as a single message, it is possible to invoke
+the TEE_MEMORY_PARCEL_APPEND service multiple times on the memory parcel before
+it is finalized and its creation is complete.
+
+The endpoints to which the memory parcel grants ownership or access on its
+associated memory need to accept the parcel (via the TEE_MEMORY_PARCEL_ACCEPT
+service and optionally the TEE_MEMORY_PARCEL_ACCEPT_MEMORY service if the memory
+description does not fit in a single transport buffer) in order for the framework
+to allow them to map and access it. When done with the memory, they are expected
+to release the parcel using the TEE_MEMORY_PARCEL_RELEASE service.
+
+The endpoint which created a parcel can reclaim it using the
+TEE_MEMORY_PARCEL_RECLAIM service at any time after creation as long as all
+receivers which accepted it have already released it. As a result of being
+successfully reclaimed, the memory parcel is destroyed. Parcels describing
+memory donations cannot be reclaimed after acceptance has taken place, as they
+are destroyed by the framework when the accepting endpoint becomes the new owner
+of the memory.
+
+The framework does not support memory parcels with overlapping memory, neither
+within a single parcel nor among multiple parcels. The framework itself
+guarantees that each contiguous block within a memory parcel is unique and does
+not overlap with any other block, and that no two memory parcels refer to any
+common memory block or portion thereof. This limitation prevents the creation of
+new memory parcels on memory which is being shared or lent, thereby making
+nested memory operations impossible.
+
+<<mem_parcel_state>> shows a diagram describing the state of a memory parcel in
+the case of a single receiver endpoint.
+
+[#mem_parcel_state]
+.Memory Parcel State Diagram, one receiving endpoint (error transitions not shown).
+image::mem_parcels.png[700,900, align="center"]
+
+[NOTE]
+====
+
+The RPMI TEE Services only describe the messages which are exchanged to operate
+on ownership and access to memory. The mechanisms by which ownership and access
+are enforced and guaranteed are out of scope and depend on the extensions
+present in each RISC-V processor architecture, its implementation and software
+topology.
+
+====
+
+[NOTE]
+====
+
+The owner of a memory region is defined as the endpoint which, when there is no
+active memory parcel referring to the memory, has access to it. Each memory
+region as referenced by these services can only have one owner at any given
+time. Memory which is pre-shared among multiple endpoints, or is shared among
+them at runtime by different mechanisms, cannot be referenced by memory parcels.
+
+====
+
+In all memory management services, the fields describing access to the memory by
+an endpoint are encoded as in <<table_mem_access>>.
+
+[#table_mem_access]
+.Memory Access
+[cols="2,5, 9a", options="header"]
+|===
+| Bits
+| Field
+| Description
+
+| [31]
+| EXECUTE
+| 
+    0b0: Non-executable.
+    0b1: Executable.
+
+| [30]
+| WRITE
+| 
+    0b0: Non-writable.
+    0b1: Writable.
+
+| [29]
+| READ
+| 
+    0b0: Non-readable.
+    0b1: Readable.
+
+| [28:0]
+| _Reserved_
+| Must be 0.
+
+|===
+
+When referred to in service request and response data, memory is always
+represented as a scatter-gather list, with the length of each contiguous block
+in the list specified in number of 4 KiB pages (fixed granule size), as in 
+<<table_mem_blocks>>. Each element of the scatter-gather list comprises
+the two 32-bit values `(BLOCK_LOW, BLOCK_HIGH)` represented as `(uint32,
+uint32)`, encoded as described in <<table_mem_blocks>> and packed in the same
+order where `BLOCK_LOW` field is at the lower index than `BLOCK_HIGH`.
+A single block of memory `BLOCK_HIGH:BLOCK_LOW` can thus represent up to 4096
+4 KiB pages, for a total of 16 MiB.
+
+[NOTE]
+====
+
+All memory management services operating on memory parcels support data
+segmentation for the array of memory blocks `(BLOCK_LOW, BLOCK_HIGH)` describing
+the memory which is being added to or accepted from a memory parcel, but do not
+support segmentation for other fields in their request or response data.
+
+System integrators are expected to make sure the RPMI transport buffers used by
+the RPMI TEE clients and framework are properly sized based on the maximum
+number of receiver endpoints the system and its use cases require.
+
+====
+
+[#table_mem_blocks]
+.Memory Block Format Structure
+[cols="1, 2, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Description
+
+| 0
+| BLOCK_LOW
+| Lower 32-bit.
+[cols="1,2, 5a", options="header"]
+!===
+! Bits
+! Field
+! Description
+
+! [31:12]
+! ADDRESS_LOW
+! Bits [31:12] of the 64-bit physical or guest-physical byte address of the
+memory block.
+
+! [11:0]
+! PAGE_COUNT
+! Number of pages, with an offset of 1.
+Range 0..4095 maps to page count 1..4096.
+
+!===
+
+| 1
+| BLOCK_HIGH
+| Upper 32-bit.
+[cols="1,2, 5a", options="header"]
+!===
+! Bits
+! Field
+! Description
+
+! [31:0]
+! ADDRESS_HIGH
+! Bits [63:32] of the 64-bit physical or guest-physical byte address of the
+memory block.
+
+!===
+
+|===
 
 [#tee-notifications]
 ==== Notifications
 This service group does not support any events for notification.
 
 ==== Service: TEE_ENABLE_NOTIFICATION (SERVICE_ID: 0x01)
-This service allows the application processor to subscribe to `TEE`
+This service allows the endpoint to subscribe to `TEE`
 service group notifications. The platform may optionally support notifications
 for events that may occur. The framework can send these
 notification messages to the endpoint if they are implemented and
@@ -209,90 +433,90 @@ Refer to <<table_common_ennotification_request_data>> for Request Data and
 This service can be used by an endpoint to discover which features the framework
 supports.
 
-The service is used by passing a feature identifier as parameter, and the
+The service is used by passing a feature identifier as a parameter, and the
 response is interpreted based on the queried feature.
 
-Table <<table_tee_features>> details which features can be queried and how the response
+<<table_tee_features>> details which features can be queried and how the response
 should be interpreted.
 
 Note that the level of support for memory management services depends on the technology
 used to isolate REEs and TEEs.
-Some isolation technology might not allow memory to be shared or lent (thereby
+Some isolation technologies might not allow memory to be shared or lent (thereby
 changing its properties at runtime) between domains.
 
 [#table_tee_features]
 .TEE framework features
-[cols="3,1,7a", width=100%, align="center", options="header"]
+[cols="4,1,14a", width=100%, align="center", options="header"]
 |===
 | FEATURE
 | ID
 | VALUE
 
 | MEMORY_DONATE
-| 1
+| 0
 |
 
-[cols="2,9a", options="header"]
+[cols="2,12a", options="header"]
 !===
 ! Value
 ! Description
 
 ! 0
-! Not supported
+! Not supported.
 
 ! 1
 ! Supported between TEEs, but not between REEs and TEEs.
 
 ! 2
-! Fully supported
+! Fully supported.
 
 !===
 
 | MEMORY_LEND
-| 2
+| 1
 |
 
-[cols="2,9a", options="header"]
+[cols="2,12a", options="header"]
 !===
 ! Value
 ! Description
 
 ! 0
-! Not supported
+! Not supported.
 
 ! 1
 ! Supported between TEEs, but not between REEs and TEEs.
 
 ! 2
-! Fully supported
+! Fully supported.
 
 !===
 
 | MEMORY_SHARE
-| 3
+| 2
 |
 
-[cols="2,9a", options="header"]
+[cols="2,12a", options="header"]
 !===
 ! Value
 ! Description
 
 ! 0
-! Not supported
+! Not supported.
 
 ! 1
 ! Supported between TEEs, but not between REEs and TEEs.
 
 ! 2
-! Fully supported
+! Fully supported.
 
 !===
 
 | SIGNAL_BUS
-| 4
+| 3
 |
 
-[cols="2,9a", options="header"]
+[cols="2,12a", options="header"]
 !===
 ! Bits
 ! Description
@@ -315,39 +539,6 @@ zero.
        3: Reserved for future use.
 !===
 
-| MULTISEGMENT_OPS
-| 5
-|
-Number of concurrent pending multi-segment memory operations supported per
-endpoint.
-
-A memory operation whose content does not fit in the available transport buffer
-would need to be split into multiple segmented operations, thus making it
-theoretically possible for an endpoint to have more than one memory operation
-pending with the framework at a time.
-
-A value of 0 for this feature means that the framework does not support
-multi-segment memory operations.
-
-| SYSINFO_FORMAT
-| 6
-| List of the formats in which the framework can describe the running system and
-its parts for the TEE_PROBE_SYSTEM and lifecycle services
-
-[cols="1,1, 5a", options="header"]
-!===
-! Bits
-! Name
-! Description
-
-! [31:31]
-! CBOR
-! CBOR cite:[CBOR] description following the CCDL cite:[CCDL] schema in <<table_ccdl_encoding>>.
-
-! [30:0]
-! _Reserved_
-! Must be 0.
-!===
 |===
 
 [#table_tee_probe_features_request_data]
@@ -401,129 +592,449 @@ its parts for the TEE_PROBE_SYSTEM and lifecycle services
 
 |===
 
-
 ==== Service: TEE_PROBE_SYSTEM (SERVICE_ID: 0x03)
-This service provides the caller with information on all the endpoints present
-in the system and reachable via the framework.
+This and the following services provide the caller with information on all the
+endpoints present in the system and reachable via the framework.
 
-This service can be used to obtain a description of the whole system (i.e. all
-REEs and TEEs reachable via the services of the TEE Service Group) or selected
-components of it, as described in the following table.
+This service can be used to obtain the list of REE and TEE endpoints. The
+numeric identifiers associated with the REE and TEE endpoints are arbitrarily
+assigned by the framework when the endpoints are started and are stable as long
+as the endpoints are loaded and registered on the framework.
 
-[#table_tee_probe_system_targets]
-.TEE_PROBE_SYSTEM Target Types
-[cols="2,1,9a", options="header"]
+This service is meant as the starting point for a newly started REE or TEE to
+initiate the discovery process of all the framework entities it can interact
+with.
+
+The endpoints in the system are each described as an array of two 32-bit values
+`(uint32, uint32)` represented as `(ENDPOINT_ID, ENDPOINT_FLAGS)` as described
+in <<table_endpoint_info>> and packed in the same order where ENDPOINT_ID
+field is at the lower index than ENDPOINT_FLAGS.
+
+[#table_endpoint_info]
+.Endpoint Info Format Structure
+[cols="1, 2, 7a", width=100%, align="center", options="header"]
 |===
-| Target type
-| VALUE
-| Description.
+| Word
+| Name
+| Description
 
-| Whole system
+| 0
+| ENDPOINT_ID
+| Unique identifier of the endpoint.
+
+| 1
+| ENDPOINT_FLAGS
+| Endpoint description.
+
+[cols="3,5, 12a", options="header"]
+!===
+! Bits
+! Field
+! Description
+
+! [31]
+! TEE
+! 
+    0b0: An REE.
+    0b1: A TEE.
+
+! [30]
+! PHYSICAL
+! 
+    0b0: Proxied.
+    0b1: Physical.
+
+! [29]
+! PERSISTENT
+! 
+    0b0: Created and shut down at runtime.
+    0b1: Persistent.
+
+! [28:0]
+! _Reserved_
+! Must be 0.
+
+!===
+
+|===
+
+The framework will set the RETURNED and REMAINING fields in the response
+according to the maximum amount of information which could be returned in the
+message. The calling endpoint may then need to call this service again with the
+appropriate START_INDEX until the REMAINING field returns 0.
+
+[NOTE]
+====
+
+The TEE_PROBE_SYSTEM, TEE_PROBE_ENDPOINT, TEE_PROBE_MEMORY_PARCEL and
+TEE_PROBE_SERVICE all return information on data which could change at any time
+both during and after their execution (e.g. REEs/TEEs being stopped or started
+at runtime, memory parcels being accepted or released by other endpoints, etc.).
+
+A unique identifier returned by any of the above services might become invalid
+by the time it is used in any other service (e.g. a VM hosting one or more
+endpoints retrieved via TEE_PROBE_SYSTEM might be shut down before the
+TEE_PROBE_ENDPOINT service is invoked on its endpoint identifier).
+
+To help detect such race conditions, endpoints can register for changes in the
+lifecycle of endpoints via the TEE_REGISTER_FOR_LIFECYCLE_INFO service before
+initiating a system discovery.
+
+====
+
+[#table_tee_probe_system_data]
+.Request Data
+[cols="1, 2, 1, 7", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| START_INDEX
+| uint32
+| Start index of the endpoint.
+
+0 for the first call, subsequent calls can use the next index of the remaining items.
+|===
+
+[#table_tee_probe_system_response_data]
+.Response Data
+[cols="2, 7, 3, 18a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="5,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! START_INDEX is invalid.
+!===
+- Other errors <<table_error_codes>>.
+
+| 1
+| REMAINING
+| uint32
+| Remaining number of endpoints to probe.
+
+| 2
+| RETURNED
+| uint32
+| Number (N) of endpoints whose information has been returned in this response.
+
+| 3
+| ENDPOINT_INFO[]
+| uint32[2]
+| Endpoint information, encoded as described in <<table_endpoint_info>>.
+
+|===
+
+
+
+==== Service: TEE_PROBE_SELF (SERVICE_ID: 0x04)
+This service provides the caller with the identifier of its own physical endpoint.
+
+[#table_tee_probe_self_data]
+.Request Data
+[cols="1", width=100%, align="center", options="header"]
+|===
+| NA
+|===
+
+[#table_tee_probe_self_response_data]
+.Response Data
+[cols="2, 6, 3, 18a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="5,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+!===
+- Other errors <<table_error_codes>>.
+
+| 1
+| ENDPOINT_ID
+| uint32
+| Identifier of the calling physical endpoint.
+|===
+
+==== Service: TEE_PROBE_ENDPOINT (SERVICE_ID: 0x05)
+This service provides the caller with information about an endpoint.
+
+The service is used by passing a data identifier as parameter, and the
+response is interpreted based on the queried data.
+
+The framework will set the RETURNED and REMAINING fields in the response
+according to the maximum amount of information which could be returned in the
+message. The calling endpoint may then need to call this service again with the
+appropriate START_INDEX until the REMAINING field returns 0.
+
+<<table_endpoint_data>> details what can be queried and how the response
+should be interpreted.
+
+[#table_endpoint_data]
+.Endpoint data
+[cols="4,1,16a", width=100%, align="center", options="header"]
+|===
+| Query
+| ID
+| Response value and description
+
+| NAME
 | 0
 |
 
-This is the set of all REEs and TEEs reachable via the TEE Services, their
-identifiers, all their proxied endpoints, services and their characteristics.
-This target type allows a newly created endpoint to discover all the other
-entities it can interact with.
+Name associated with the endpoint for logging and debugging purposes, as a
+NULL-terminated ASCII string up to 32 bytes.
 
-| Endpoint
+The framework does not guarantee endpoint names to be unique.
+
+| PROXIED
 | 1
 |
 
-Single endpoint in the system (REE, TEE or proxied). If the endpoint is an REE
-or TEE, this includes the list of all of its services. This target type allows
-the caller to discover additional information on an endpoint for which it
-already has the identifier.
+Array of identifiers (uint32) of the endpoints proxied by this endpoint.
 
-| Service
+This array is empty if the endpoint is a proxied endpoint.
+
+| PROXY
 | 2
 |
 
-Multiple endpoints can implement the same service (identified by a UUID). This
-target type allows the caller to quickly discover all the endpoints which
-implement a specific service without the need to parse the description of the
-whole system.
+Identifier (uint32) of the proxy endpoint for this endpoint.
 
-| Self
+The service will return RPMI_ERR_NO_DATA if called for a physical endpoint.
+
+| SERVICES
 | 3
 |
 
-This target type allows an endpoint to acquire information about itself from
-the framework. This can be used by a newly created REE or TEE to discover if
-the bootloaders which predated it in the current VM shared or lent memory for
-specific use cases, so that this memory can be later reclaimed.
+Array of 16-byte UUIDs identifying the services provided by the endpoint.
 
-| Memory parcel
+| METADATA
 | 4
 |
 
-This target type allows an endpoint to acquire information from the framework
-about a specific memory parcel which it created and is the owner of. This can be
-used by a newly created REE or TEE to discover the details of each memory parcel
-which the bootloaders which predated it in the current VM shared or lent with
-another endpoint.
+Optional metadata associated with the endpoint, as an array of bytes (uint8).
+
+This array is empty if the endpoint is a proxied endpoint.
+
+| MEM_PARCELS
+| 5
+|
+
+Array of identifiers (uint32) of the active memory parcels created by the
+endpoint. 
+
+This array is empty if the queried endpoint is neither the calling endpoint nor
+an endpoint proxied by the calling endpoint. In other words, an endpoint can
+only obtain information about memory parcels created by itself or by endpoints
+it proxies.
 
 |===
 
-The current version of the RPMI TEE Service Group only specifies CBOR
-cite:[CBOR] as a mandated format, but other formats may be added in future.
+[#table_tee_probe_endpoint_request_data]
+.Request Data
+[cols="2, 5, 3, 18a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
 
-The CBOR response data is encoded according to the CCDL cite:[CCDL]
-schema in the following table.
+| 0
+| ENDPOINT_ID
+| uint32
+| Unique framework identifier for the queried endpoint, as returned by
+TEE_PROBE_SYSTEM, TEE_ON_START_INFO, TEE_ON_SHUTDOWN_INFO or
+TEE_ON_CHANGED_INFO.
 
-[#table_ccdl_encoding]
-.CCDL Encoding of system information
-```
-tee-subsystem = [2* domain]
+| 1
+| DATA_ID
+| uint32
+| Identifier of the data associated with the endpoint identified by ENDPOINT_ID,
+as described in <<table_endpoint_data>>.
 
-domain = [* endpoint]
+| 2
+| START_INDEX
+| uint32
+| Byte offset within the data being retrieved.
 
-endpoint = ee-endpoint / proxied-endpoint
+0 for the first call for each specific ENDPOINT_ID and DATA_ID. For subsequent
+calls with the same ENDPOINT_ID and DATA_ID, START_INDEX is calculated by adding
+RETURNED from the previous response to START_INDEX from the previous request.
 
-ee-endpoint = {
-  type: "physical",
-  id: uint,
-  name: bstr,
-  persistent: bool,
-  proxied-endpoints: [* proxied-endpoint],
-  services: [* buuid],
-  metadata: bstr,
-  ?active_parcels: [* parcel],
-}
+|===
 
-proxied-endpoint = {
-  type: "proxied",
-  id: uint,
-  name: bstr,
-  ?active_parcels: [* parcel],
-}
+[#table_tee_probe_endpoint_response_data]
+.Response Data
+[cols="2, 4, 3, 18a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
 
-parcel = {
-  id: uint,
-  residual_access: ac,
-  others: [1* parcel_endpoint],
-  label: bstr,
-  ?memory: [1* memory_block],
-}
+| 0
+| STATUS
+| int32
+| Return error code.
 
-ac = &(none: 0, ro: 1, wo: 2, rw: 3, rwx: 7)
+[cols="6,5a", options="header"]
+!===
+! Error Code
+! Description
 
-parcel_endpoint = {
-  id: uint,
-  access: ac,
-  accepted: bool,
-}
+! RPMI_SUCCESS
+! Service completed successfully.
 
-memory_block = {
-  address: uint,
-  size: uint,
-}
+! RPMI_ERR_INVALID_PARAM
+! Invalid ENDPOINT_ID, DATA_ID or START_INDEX.
 
-buuid = #6.37(bstr)
-```
+! RPMI_ERR_NO_DATA
+! Proxy information requested for a physical endpoint.
 
-[#table_tee_system_probe_request_data]
+!===
+- Other errors <<table_error_codes>>.
+
+| 1
+| REMAINING
+| uint32
+| Remaining data, in bytes, to be retrieved for this ENDPOINT_ID and DATA_ID.
+
+| 2
+| RETURNED
+| uint32
+| Length (N) in bytes of the DATA field.
+
+The length is 0 when the queried data is not present for the endpoint, as
+described in <<table_endpoint_data>>.
+
+| 3
+| DATA[N]
+| uint8
+| Data associated with the endpoint, from START_INDEX, as described in
+<<table_endpoint_data>> and returned in little-endian byte-order.
+
+|===
+
+==== Service: TEE_PROBE_MEMORY_PARCEL (SERVICE_ID: 0x06)
+
+This service provides the caller with information about an active memory parcel,
+i.e. a memory parcel created via the TEE_MEMORY_PARCEL_CREATE service and not
+yet reclaimed via the TEE_MEMORY_PARCEL_RECLAIM service, or, if created with the
+OWNER_XFER flag set, until it is accepted via the TEE_MEMORY_PARCEL_ACCEPT
+service.
+
+A physical endpoint can only call this service to get information about a memory
+parcel whose creator (identified by the ENDPOINT_ID in the CREATOR_INFO field)
+corresponds to the same physical endpoint as the caller or any of its proxied
+endpoints.
+
+This service will not return the memory associated with the memory parcel, but
+only the list of endpoints to which the memory parcel grants access. The
+memory associated with the memory parcel can be obtained via the
+TEE_PROBE_MEMORY_PARCEL_MEMORY service.
+
+The endpoints with access to the memory parcel and their access and acceptance
+information are described as an array of two 32-bit values `(uint32, uint32)`
+represented as `(ENDPOINT_ID, ENDPOINT_FLAGS)` as described in
+<<table_endpoint_parcel_info>> and packed in the same order where ENDPOINT_ID field
+is at the lower index than ENDPOINT_FLAGS.
+
+The framework guarantees that the identifier of the endpoint which created the
+memory parcel is always placed at index 0 in the returned array.
+
+[#table_endpoint_parcel_info]
+.Parcel Endpoint Info Format Structure
+[cols="1, 2, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Description
+
+| 0
+| ENDPOINT_ID
+| Unique identifier of the endpoint.
+
+| 1
+| ENDPOINT_FLAGS
+| Access, ownership and acceptance information for this endpoint.
+
+[cols="2,3, 10a", options="header"]
+!===
+! Bits
+! Field
+! Description
+
+! [31]
+! EXECUTE
+! 
+    0b0: Non-executable.
+    0b1: Executable.
+
+! [30]
+! WRITE
+! 
+    0b0: Non-writable.
+    0b1: Writable.
+
+! [29]
+! READ
+! 
+    0b0: Non-readable.
+    0b1: Readable.
+
+! [28:2]
+! _Reserved_
+! Must be 0.
+
+! [1]
+! OWNER
+! 
+    0b0: Not owned.
+    0b1: Owned.
+
+! [0]
+! ACCEPTED
+! This field must be ignored when OWNER is 1.
+
+    0b0: Not accepted.
+    0b1: Accepted.
+
+!===
+
+|===
+
+
+[#table_tee_probe_memory_parcel_request_data]
 .Request Data
 [cols="2, 6, 3, 18a", width=100%, align="center", options="header"]
 |===
@@ -533,101 +1044,207 @@ buuid = #6.37(bstr)
 | Description
 
 | 0
-| SYSINFO_FORMAT
+| MEM_PARCEL_ID
 | uint32
-| The format in which the response data will be returned. Needs to be one of the
-formats returned by the TEE_PROBE_FEATURES service.
+| Unique identifier for the queried memory parcel.
 
 | 1
-| TARGET_TYPE
+| SENDER_ID
 | uint32
-| Type of the target being probed, as described in
-<<table_tee_probe_system_targets>>. Valid values and corresponding expected
-content of the returned response data are described in the following table
-
-[cols="2,12a", options="header"]
-!===
-! Value
-! Content of SYSTEM_DATA in <<table_tee_system_probe_response_data>>.
-
-! 0
-! Whole system.
-
-Description of the whole system topology excluding the items marked as optional
-in <<table_ccdl_encoding>>.
-
-! 1
-! Endpoint
-
-Description of the requested endpoint. Items marked as optional in
-<<table_ccdl_encoding>> are not included.
-
-! 2
-! Service
-
-Description of the subset of the whole system topology comprising all the
-endpoints providing the requested service. Items marked as optional in
-<<table_ccdl_encoding>> are not included.
-
-! 3
-! Self
-
-Description of the calling endpoint including all of its available optional
-items, but not the memory blocks of the active parcels created by the endpoint.
-
-! 4
-! Memory parcel
-
-Full description, including the memory blocks, of the requested parcel. The
-parcel must belong to the calling endpoint.
-
-!===
-
-| 2
-| TARGET_LEN
-| uint32
-| Length (N) in bytes of the TARGET field.
-
-Based on the TARGET_TYPE, the following length values are expected.
-
-[cols="4,3,9a", options="header"]
-!===
-! TARGET_TYPE
-! Length (N)
-! Content
-
-! 0
-! 0
-! NA
-
-! 1
-! 4
-! Endpoint identifier.
-
-! 2
-! 16
-! UUID of the service.
-
-! 3
-! 0
-! NA
-
-! 4
-! 4
-! ID of the parcel.
-
-!===
-
-| 3
-| TARGET[N]
-| uint8
-| The target being probed.
-
-
+| Identifier of the physical endpoint which is sending the request.  It
+must match the endpoint from which this message is received by the framework.
 
 |===
 
-[#table_tee_system_probe_response_data]
+[#table_tee_probe_memory_parcel_response_data]
+.Response Data
+[cols="2, 7, 3, 18a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="5,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! Invalid MEM_PARCEL_ID or SENDER_ID.
+
+! RPMI_ERR_DENIED
+! MEM_PARCEL_ID does not belong to the calling physical endpoint or any of
+its proxied endpoints.
+
+!===
+- Other errors <<table_error_codes>>.
+
+| 1:4
+| LABEL
+| uint8[16]
+| Label associated with the parcel on creation.
+
+| 5
+| ENDPOINT_CNT
+| uint32
+| Number (N) of endpoints whose information is returned in this response.
+
+| 6
+| ENDPOINT_INFO[]
+| uint32[2]
+| Structure describing the identifier, access permissions, acceptance and
+ownership information for each endpoint associated with the memory parcel,
+encoded as described in <<table_endpoint_parcel_info>>.
+
+|===
+
+
+==== Service: TEE_PROBE_MEMORY_PARCEL_MEMORY (SERVICE_ID: 0x07)
+This service is used to retrieve the memory associated with a memory parcel identifier.
+
+A physical endpoint can only call this service to get information about a memory
+parcel whose creator (identified by the ENDPOINT_ID in the CREATOR_INFO field)
+corresponds to the same physical endpoint as the caller or any of its proxied
+endpoints.
+
+The memory as described in the fields in <<table_mem_blocks>> can be segmented
+in request and response data by means of partial indexing, using the
+START_INDEX, RETURNED and REMAINING fields.
+
+The framework will set the RETURNED and REMAINING fields in the response
+according to the maximum amount of memory blocks which could be returned in the
+message. The calling endpoint may then need to call this service again with the
+appropriate START_INDEX until the REMAINING field returns 0.
+
+
+[#table_tee_probe_memory_parcel_memory_request_data]
+.Request Data
+[cols="2, 6, 3, 18a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| MEM_PARCEL_ID
+| uint32
+| Unique identifier for the queried memory parcel.
+
+| 1
+| SENDER_ID
+| uint32
+| Identifier of the physical endpoint which is sending the request.  It
+must match the endpoint from which this message is received by the framework.
+
+| 2
+| START_INDEX
+| uint32
+| Start index at which to retrieve the data.
+
+0 for the first call, subsequent calls for the same MEM_PARCEL_ID can use the
+next index of the remaining items.
+|===
+
+[#table_tee_probe_memory_parcel_memory_response_data]
+.Response Data
+[cols="3, 6, 3, 18a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="5,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! Invalid MEM_PARCEL_ID, SENDER_ID or START_INDEX.
+
+! RPMI_ERR_DENIED
+! MEM_PARCEL_ID does not belong to the calling physical endpoint or any of
+its proxied endpoints.
+
+!===
+- Other errors <<table_error_codes>>.
+
+| 1
+| REMAINING
+| uint32
+| Remaining blocks to be retrieved.
+
+| 2
+| RETURNED
+| uint32
+| Total number of contiguous memory blocks returned in BLOCK[] from index
+START_INDEX.
+
+| 3
+| BLOCK[]
+| uint32[2]
+| Blocks in the scatter-gather list describing the memory associated with the
+memory parcel, from START_INDEX, encoded as described in
+<<table_mem_blocks>>.
+
+|===
+
+==== Service: TEE_PROBE_SERVICE (SERVICE_ID: 0x08)
+
+This service allows the caller to retrieve the list of all endpoints which
+implement the requested service.
+
+This can be used by an endpoint which is not performing a full system discovery
+to directly locate a service with a well-known UUID and invoke it via the
+TEE_CALL service.
+
+The framework will set the RETURNED and REMAINING fields in the response
+according to the maximum amount of information which could be returned in the
+message. The calling endpoint may then need to call this service again with the
+appropriate START_INDEX until the REMAINING field returns 0.
+
+
+[#table_tee_probe_service_request_data]
+.Request Data
+[cols="2, 6, 3, 18a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0:3
+| SERVICE
+| uint8[16]
+| Bytes[0..15] of the UUID identifying the requested service.
+
+| 4
+| START_INDEX
+| uint32
+| Start index of the endpoint in ENDPOINT_ID.
+
+0 for the first call, subsequent calls can use the next index of the remaining items.
+|===
+
+[#table_tee_probe_service_response_data]
 .Response Data
 [cols="2, 6, 3, 18a", width=100%, align="center", options="header"]
 |===
@@ -650,94 +1267,35 @@ Based on the TARGET_TYPE, the following length values are expected.
 ! Service completed successfully.
 
 ! RPMI_ERR_INVALID_PARAM
-! Invalid SYSINFO_FORMAT, TARGET_TYPE or TARGET.
+! Invalid START_INDEX.
 
-! RPMI_ERR_DENIED
-! Parcel does not belong to the calling endpoint.
+! RPMI_ERR_NO_DATA
+! SERVICE not supported by any endpoint.
 !===
 - Other errors <<table_error_codes>>.
 
 | 1
-| SYSTEM_DATA_LEN
+| REMAINING
 | uint32
-| Length (N) in bytes of the returned data.
+| Remaining endpoints implementing the service.
 
 | 2
-| SYSTEM_DATA[N]
-| uint8
-| Description of the system or portion thereof, as queried, in the requested format.
-|===
+| RETURNED
+| uint32
+| Length (N) of the ENDPOINT_ID array.
 
-[#srvgrp_tee_exit]
-==== Service: TEE_EXIT (SERVICE_ID: 0x04)
-This service is used by an REE or TEE to inform the framework that it is exiting
-the framework infrastructure.
+| 3
+| ENDPOINT_ID[N]
+| uint32
+| Array containing the identifiers of the endpoints implementing the service
+requested in the SERVICE field.
 
-After an REE/TEE sends this message, the framework will refrain from forwarding any
-further message to it and, for TEEs, any further interrupts.
-
-[NOTE]
-====
-
-When an REE/TEE is disconnected from the framework:
-
-- All the memory parcels it had accepted and not yet released are forcefully
-released by the framework and the REE/TEE immediately loses access to them.
-
-- The in-progress construction of any multi-segment memory parcel by this
-REE/TEE is aborted and returned to the REE/TEE.
-
-- The in-progress acceptance of any multi-segment memory parcel by this REE/TEE
-is aborted.
-
-- All signal buses that this REE/TEE might have established with other endpoints
-are torn down by the framework and any attempt to access them by the other
-endpoint (to raise or retrieve a signal) before the reception of the
-TEE_ON_SHUTDOWN_INFO message will be answered by the framework as if the bus was
-being torn down. After the reception of the TEE_ON_SHUTDOWN_INFO message, the
-bus is considered torn down.
-
-- Finally a TEE_ON_SHUTDOWN_INFO message containing the identity of this REE/TEE
-is sent to all endpoints which registered for it.
-
-====
-
-[#table_tee_exit_request_data]
-.Request Data
-[cols="1", width=100%, align="center", options="header"]
-|===
-| NA
-|===
-
-[#table_tee_exit_response_data]
-.Response Data
-[cols="2, 6, 3, 18a", width=100%, align="center", options="header"]
-|===
-| Word
-| Name
-| Type
-| Description
-
-| 0
-| STATUS
-| int32
-| Return error code.
-
-[cols="5,5a", options="header"]
-!===
-! Error Code
-! Description
-
-! RPMI_SUCCESS
-! The framework will not return execution to the calling REE/TEE.
-
-!===
-- Other errors <<table_error_codes>>.
 |===
 
 
 [#srvgrp_tee_signal_bus_setup]
-==== Service: TEE_SIGNAL_BUS_SETUP (SERVICE_ID: 0x05)
+==== Service: TEE_SIGNAL_BUS_SETUP (SERVICE_ID: 0x09)
+
 Signals differ from data messages in that their implementation by the
 framework is not guaranteed to be synchronous.
 
@@ -746,22 +1304,22 @@ the framework does not guarantee either the hart or the time at which the signal
 will be processed by the target endpoint.
 
 Signals are modeled as bits on a logical bus, which is shared between two
-physical endpoints (REEs/TEEs, which are enough to uniquely identify it) and all
-the endpoints they proxy. The width of the bus, and thereby the number of
-concurrent signals it supports, is set when the bus is setup by the two
-physical endpoints, using the TEE_SIGNAL_BUS_SETUP service. Likewise, the
-partitioning of the signals between the two physical endpoints is statically
-determined by the setup call, and is later enforced by the framework.
+physical endpoints (REEs/TEEs, which are enough to uniquely identify it). The
+width of the bus, and thereby the number of concurrent signals it supports, is
+set when the bus is set up by the two physical endpoints, using the
+TEE_SIGNAL_BUS_SETUP service. Likewise, the partitioning of the signals between
+the two physical endpoints is statically determined by the setup call, and is
+later enforced by the framework.
 
 NOTE: Because of scheduling constraints, the setup of a signal bus between an REE
 and a TEE can only be initiated by an REE.
 
 This service is invoked by a physical endpoint, its fields verified by the
 framework, and passed to the target physical endpoint, which can accept or deny
-the request to setup and share the bus with the caller.
+the request to set up and share the bus with the caller.
 
 Signals on the bus can be raised and retrieved by any of the two physical
-endpoints and all the endpoints they proxy. The optional functional partitioning
+endpoints. The optional functional partitioning
 of the signals owned by a physical endpoint among use cases and proxied
 endpoints is not enforced or orchestrated by the framework: signals are always
 set and retrieved by the physical endpoints.
@@ -776,17 +1334,23 @@ set and retrieved by the physical endpoints.
 | Description
 
 | 0
+| SENDER_ID
+| uint32
+| Unique identifier of the physical endpoint which is setting up the bus. It
+must match the endpoint from which this message is received by the framework.
+
+| 1
 | TARGET_ID
 | uint32
 | Unique identifier of the target physical endpoint with which the bus is being
-setup.
-
-| 1
-| BUS_WIDTH
-| uint32
-| Number (M) of signals to be supported on the bus.
+set up.
 
 | 2
+| BUS_WIDTH
+| uint32
+| Number (M) of signals to be supported on the bus. Cannot be 0.
+
+| 3
 | SENDER_SIGNALS
 | uint32
 | Number (N) of signals reserved for the sender endpoint to receive.
@@ -819,25 +1383,28 @@ the target endpoint to read.
 ! Description
 
 ! RPMI_SUCCESS
-! The signal bus between the sender and target endpoints has been set up and partitioned
-as requested.
+! The signal bus between the sender and target endpoints has been set up and
+partitioned as requested.
 
 ! RPMI_ERR_INVALID_PARAM
 ! This error is returned exclusively by the framework.
+
+- SENDER_ID does not correspond to the physical endpoint from which the message
+is being sent.
 
 - TARGET_ID does not correspond to a physical endpoint (REE/TEE).
 
 ! RPMI_ERR_BAD_RANGE
 ! This error is returned exclusively by the framework.
 
-- Invalid BUS_WIDTH exceeds maximum supported number of signals.
+- Invalid BUS_WIDTH. Either 0 or exceeds maximum supported number of signals.
 
 - SENDER_SIGNALS is larger than BUS_WIDTH.
 
 ! RPMI_ERR_ALREADY
 ! This error is returned exclusively by the framework.
 
-Bus between the sender and target endpoints already setup.
+Bus between the sender and target endpoints already set up.
 
 ! RPMI_ERR_DENIED
 ! *This is the only error returned by the target endpoint.*
@@ -857,11 +1424,10 @@ RPMI_ERR_DENIED. The framework will proceed with the creation of the bus only if
 the target endpoint fills the STATUS field with the RPMI_SUCCESS value.
 
 If the target endpoint returns any error code other than RPMI_SUCCESS or
-RPMI_ERR_DENIED, the framework will interpret it as a malfunction and behave as
-if it had invoked the TEE_EXIT service.
+RPMI_ERR_DENIED, the framework will interpret it as a malfunction.
 
 [#srvgrp_tee_signal_bus_teardown]
-==== Service: TEE_SIGNAL_BUS_TEARDOWN (SERVICE_ID: 0x06)
+==== Service: TEE_SIGNAL_BUS_TEARDOWN (SERVICE_ID: 0x0A)
 This service is used by an REE or TEE to tear down the signal bus it has
 established with a target TEE. 
 
@@ -870,7 +1436,7 @@ of a signal bus between an REE and a TEE can only be initiated by an REE.
 
 This service is invoked by a physical endpoint, its fields verified by the
 framework, and passed to the target physical endpoint, which can only accept
-the request to teardown the signal bus.
+the request to tear down the signal bus.
 
 [NOTE]
 ====
@@ -885,7 +1451,7 @@ retrieve its own active signals, but not raise any signals.
 
 [#table_tee_signal_bus_teardown_request_data]
 .Request Data
-[cols="2, 3, 2, 18a", width=100%, align="center", options="header"]
+[cols="2, 4, 2, 18a", width=100%, align="center", options="header"]
 |===
 | Word
 | Name
@@ -893,6 +1459,12 @@ retrieve its own active signals, but not raise any signals.
 | Description
 
 | 0
+| SENDER_ID
+| uint32
+| Unique identifier of the physical endpoint which is tearing down the bus.
+It must match the endpoint from which this message is received by the framework.
+
+| 1
 | TARGET_ID
 | uint32
 | Identifier of the physical endpoint with which the bus is shared.
@@ -924,6 +1496,9 @@ retrieve its own active signals, but not raise any signals.
 ! RPMI_ERR_INVALID_PARAM
 ! This error is returned exclusively by the framework.
 
+- SENDER_ID does not correspond to the physical endpoint from which the message
+is being sent.
+
 - TARGET_ID does not correspond to a physical endpoint (REE/TEE).
 
 ! RPMI_ERR_ALREADY
@@ -938,24 +1513,24 @@ No bus exists between the sender and target endpoints.
 
 Error conditions leading to the RPMI_ERR_INVALID_PARAM and RPMI_ERR_ALREADY are
 checked by the framework before the Request Data in
-<<table_tee_signal_bus_setup_request_data>> reaches the target endpoint. The
+<<table_tee_signal_bus_teardown_request_data>> reaches the target endpoint. The
 target endpoint is only allowed to respond with RPMI_SUCCESS and can interpret
 this as a synchronous notification from the framework that the signal bus is no
 longer available.
 
 If the target endpoint returns any error code other than RPMI_SUCCESS, the
-framework will interpret it as a malfunction and behave as if it had invoked the
-TEE_EXIT service.
+framework will interpret it as a malfunction.
 
 
 [#srvgrp_tee_signal_raise]
-==== Service: TEE_SIGNAL_RAISE (SERVICE_ID: 0x07)
+==== Service: TEE_SIGNAL_RAISE (SERVICE_ID: 0x0B)
 This service is used by an endpoint to raise one or more signals on the signal
 bus shared with the target endpoint.
 
 Upon a successful return, the signals are considered to be raised and will have
 been set as pending. If any of them was already pending, their state does not
-change.
+change. A failed invocation of this service will not change the state of the
+signals in the SIGNAL array.
 
 This message does not cause the target endpoint (or any of its proxied
 endpoints) to run to process the signals: it is implementation dependent when it
@@ -1028,18 +1603,20 @@ Each signal needs to be in the range reserved for the sender endpoint to raise.
 |===
 
 [#srvgrp_tee_signal_retrieve]
-==== Service: TEE_SIGNAL_RETRIEVE (SERVICE_ID: 0x08)
+==== Service: TEE_SIGNAL_RETRIEVE (SERVICE_ID: 0x0C)
 This service is used by an endpoint to retrieve its pending signals from the
 framework.
 
 Retrieving a signal causes the framework to reset its internal tracking state
-for it, so it can be set again by the endpoints who have write access on the bus
+for it, so it can be set again by the endpoint with write access on the bus
 it is on.
 
 This service will return, per bus, all the signals which are raised and readable
-by the calling endpoint. If more than one bus has active signals, this will be
-indicated in the response and they can be retrieved by the caller with
-additional subsequent calls.
+by the calling endpoint. If the transport buffer does not allow the full
+retrieval of all active signals on a bus or more than one bus has active
+signals, this will be indicated in the response by the MORE_AVAILABLE flag being
+set to 1, and retrieval can continue with subsequent invocations of this
+service.
 
 [#table_tee_signal_retrieve_request_data]
 .Request Data
@@ -1087,9 +1664,9 @@ additional subsequent calls.
 ! Field
 ! Description
 
-! [31:31]
+! [31]
 ! MORE_AVAILABLE
-! This bit is set to 1 if more signals from other buses are available.
+! This bit is set to 1 if more signals from this or other buses are available.
 
 ! [30:0]
 ! _Reserved_
@@ -1118,171 +1695,55 @@ to retrieve.
 |===
 
 [#srvgrp_tee_memory_parcel_create]
-==== Service: TEE_MEMORY_PARCEL_CREATE (SERVICE_ID: 0x09)
-This service allows an endpoint to create a memory parcel, which is a structured
-description of a memory management operation between a number of endpoints that
-the framework needs to mediate and enforce.
+==== Service: TEE_MEMORY_PARCEL_CREATE (SERVICE_ID: 0x0D)
 
-A memory parcel is identified by a unique handle, refers to one or more
-contiguous memory regions, the operation which is being asked on them and a list
-of endpoints whose access should be changed along with their access rights.
+This service allows an endpoint to initiate the creation of a memory parcel.
 
-A memory parcel can describe three operations:
+A memory parcel can be created as a single or multi-step operation. When the
+TEE_MEMORY_PARCEL_CREATE service is invoked with the FINALIZE field set to 1,
+upon success the memory parcel is considered created and cannot be further
+modified.
 
-- Memory donation, in which the owner of one or more memory regions is
-transferring their ownership to another individual endpoint. The original owner
-does not retain any access to the memory, nor will be able to reclaim the memory
-back at a later time.
+If the TEE_MEMORY_PARCEL_CREATE service is invoked with the FINALIZE field set
+to 0, then the memory parcel is allocated by the framework, but the creation is
+not complete, and the parcel cannot yet be accepted by a receiver.
 
-- Memory sharing, in which an endpoint which has access to one or more memory
-regions grants access rights to other endpoints, while optionally changing its
-own access rights to it. The memory can be later reclaimed with the original
-access rights.
+In this state additional memory can be added to the memory parcel by subsequent
+invocations of the TEE_MEMORY_PARCEL_APPEND service with the FINALIZE field set
+to 0. The creation of the memory parcel is completed by a final invocation of
+the TEE_MEMORY_PARCEL_APPEND service with the FINALIZE field set to 1.
 
-- Memory lending, which is a corner case of memory sharing, in which the
-endpoint does not have any residual access to the memory, but can reclaim it
-later.
+As a result of the invocation of the service which finalizes the creation of the
+memory parcel, the framework will modify the access to the memory for the
+calling endpoint as instructed, using a hardware memory-protection mechanism
+available on the system.
 
-The other endpoints involved in the operation need to accept the parcel (via the
-TEE_MEMORY_PARCEL_ACCEPT service) in order for the framework to allow them to
-map and access it, and, when done, are expected to release the parcel (using the
-TEE_MEMORY_PARCEL_RELEASE service). After a parcel has been released by all
-receiving endpoints (or before it has been accepted by any of them), the
-endpoint which created it can reclaim it (using the TEE_MEMORY_PARCEL_RECLAIM
-service), thereby destroying the parcel itself. Parcels describing memory
-donations cannot be reclaimed, and they are destroyed by the framework when they
-are accepted by the endpoint which becomes the new owner of the memory.
+Information about both the endpoint which is creating the memory parcel and the
+list of endpoints to which the memory parcel grants access follows the
+format described in <<table_endpoint_access_info>>.
 
-If the description of the memory underlying a memory parcel doesn't fit within
-the RPMI transport buffer used to communicate with the framework, endpoints are
-expected to segment it explicitly via the TEE_MEMORY_SEGMENT_SEND and
-TEE_MEMORY_SEGMENT_RECEIVE services.
+Each element is described as an array of two 32-bit values `(uint32, uint32)`
+represented as `(ENDPOINT_ID, ENDPOINT_FLAGS)` and packed in the same order
+where ENDPOINT_ID field is at the lower index than ENDPOINT_FLAGS.
 
-After the successful completion of this service (or of the _last_ of the
-following TEE_MEMORY_SEGMENT_SEND in case of segmented memory
-description), the framework is expected to have modified the access to the
-memory for the calling endpoint as instructed, using whichever hardware memory
-firewalling mechanism available on the system.
-
-The caller is required to specify the access permission to this memory for each
-receiver, and the framework will enforce that none of them exceeds the access
-that the caller itself has to the memory.
-
-[NOTE]
-====
-The RPMI TEE Services only describe the messages which are exchanged to operate
-on ownership and access to memory. The mechanisms by which ownership and access
-are enforced and guaranteed are out of scope and depend on the extensions
-present in each RISC-V processor architecture, its implementation and software
-topology.
-
-Each memory region as referenced by these services can only have one owner at
-any given time.
-====
-
-When referred to in service request and response data, memory is always
-represented as a scatter-gather list comprising of 3 fields, with lengths
-specified in number of 4 kB pages (fixed granule size), as in the table
-<<table_mem_blocks>>. The location of the fields in each service request or
-response data is not fixed, and vary based on presence and sizes of other
-fields.
-
-
-[#table_mem_blocks]
-.Memory representation as a scatter-gather list
-[cols="2, 1, 7a", width=100%, align="center", options="header"]
+[#table_endpoint_access_info]
+.Endpoint Access Info Format Structure
+[cols="1, 2, 7a", width=100%, align="center", options="header"]
 |===
+| Word
 | Name
-| Type
 | Description
 
-| BLOCK_CNT
-| uint32
-| Total number (M) of contiguous memory blocks. Cannot be 0.
+| 0
+| ENDPOINT_ID
+| Unique identifier of the endpoint.
 
-| BLOCK_HIGH[M]
-| uint32
-| Array of memory blocks. Upper 32-bit, encoded as follows
-[cols="1,2, 5a", options="header"]
-!===
-! Bits
-! Field
-! Description
+| 1
+| ENDPOINT_FLAGS
+|
 
-! [31:0]
-! ADDRESS_HIGH
-! Upper 32-bit of the physical or guest-physical address of the i-th block, in
-number of 4kB pages.
-!===
-
-| BLOCK_LOW[M]
-| uint32
-| Array of memory blocks. Lower 32-bit, encoded as follows
-[cols="1,2, 5a", options="header"]
-!===
-! Bits
-! Field
-! Description
-
-! [31:12]
-! ADDRESS_LOW
-! Lower 20-bit of the physical or guest-physical address of the i-th block, in
-number of 4kB pages.
-
-! [11:0]
-! PAGE_COUNT
-! Number of pages, with an offset of 1.
-Range 0..4095 maps to page count 1..4096.
-
-!===
-
-|===
-
-A single block of memory (`BLOCK_HIGH[i]:BLOCK_LOW[i]`) can thus represent up to
-4096 4kB pages, for a total of 16MB.
-
-[NOTE]
-====
-
-Many of the RPMI TEE Services have Request and Response Data comprising multiple
-variable-length arrays. To ease their parsing by the receiver and framework
-implementations all fixed-length fields are placed first, followed by the
-variable-length fields.
-
-====
-
-In all memory management services, the fields describing access to the memory by
-an endpoint is encoded as in <<table_mem_access>>.
-
-[#table_mem_access]
-.Memory Access
-[cols="2,5, 9a", options="header"]
-|===
-| Bits
-| Field
-| Description
-
-| [31:31]
-| EXECUTE
-| 
-    0b0: non-executable
-    0b1: executable
-
-| [30:30]
-| WRITE
-| 
-    0b0: non-writeable
-    0b1: writeable
-
-| [29:29]
-| READ
-| 
-    0b0: non-readable
-    0b1: readable
-
-| [28:0]
-| _Reserved_
-| Must be 0.
+Memory access information for the endpoint. Encoded as described in
+<<table_mem_access>>.
 
 |===
 
@@ -1297,29 +1758,16 @@ an endpoint is encoded as in <<table_mem_access>>.
 | Description
 
 | 0
-| CREATOR_ID
-| uint32
-| Identifier of the endpoint creating the parcel.
+| CREATOR_INFO
+| uint32[2]
+| Identifier of the endpoint creating the parcel and the access permission it is reserving for
+itself after the creation of the memory parcel.
 
-This is either the identity of the calling TEE or REE, or of an endpoint which
-is proxied by the calling TEE or REE.
+Encoding as in <<table_endpoint_access_info>>.
 
-| 1
-| CREATOR_ACCESS
-| uint32
-| Access permission which the endpoint creating the memory parcel is reserving for
-itself after the completion of this command.
-
-Encoding as in <<table_mem_access>>.
-
-If the OWNER_XFER FLAG is set, this field must be 0.
+If the OWNER_XFER FLAG is set, the ENDPOINT_FLAGS in this field must be 0.
 
 | 2
-| RECEIVER_CNT
-| uint32
-| Length (N) of the RECEIVER_ID and ACCESS arrays.
-
-| 3
 | FLAGS
 | uint32
 | 
@@ -1330,15 +1778,19 @@ If the OWNER_XFER FLAG is set, this field must be 0.
 ! Field
 ! Description
 
-! [31:31]
-! MULTI_SEGMENT
-! This bit is set to 1 if this is the first segment of a multi-segment
-memory management message.
+! [31]
+! FINALIZE
+!
 
-The following segments will be sent via the TEE_MEMORY_SEGMENT_SEND
-service.
+If this bit is set to 1 then the memory parcel is created and finalized as the
+result of a successful return from this service.
 
-! [30:30]
+If this bit is set to 0 then the memory parcel is only allocated as the result
+of a successful return from this service. The calling endpoint can append
+additional memory to the memory parcel by multiple subsequent invocations of the
+TEE_MEMORY_PARCEL_APPEND service.
+
+! [30]
 ! OWNER_XFER
 ! This bit is set to 1 if this parcel describes a memory donation.
 
@@ -1361,7 +1813,7 @@ released by the new owner nor reclaimed by the original owner.
 
 !===
 
-| 4
+| 3
 | NONCE
 | uint32
 | A token nonce which receivers will need to present to the framework, together
@@ -1371,39 +1823,35 @@ It is intended as a way to reduce the likelihood of accidental collisions on
 MEM_PARCEL_ID values, which can be reused by the framework after they have been
 destroyed.
 
-| 5
-| BLOCK_CNT
-| uint32
-| Total number (M) of contiguous memory blocks. Cannot be 0.
-
-| 6:9
+| 4:7
 | LABEL
 | uint8[16]
 | Label to be associated with the parcel. The label can be used to associate a
 parcel with a specific use case when the parcel is recovered via the
-TEE_PROBE_SYSTEM service.
+TEE_PROBE_MEMORY_PARCEL service.
+
+| 8
+| RECEIVER_CNT
+| uint32
+| Length (N) of the RECEIVER_INFO array. Cannot be 0.
+
+| 9
+| BLOCK_CNT
+| uint32
+| Number (M) of memory blocks being added. Can be 0 only if FINALIZE is set to 0.
 
 | 10
-| RECEIVER_ID[N]
-| uint32
+| RECEIVER_INFO[]
+| uint32[2]
 | Array with the identifiers of the endpoints to which the parcel is granting
-access to the memory.
-
-| 10+N
-| ACCESS[N]
-| uint32
-| Array with the access permissions for each endpoint in RECEIVER_ID, encoded as
-in <<table_mem_access>>.
+access to the memory and their access, encoded as in
+<<table_endpoint_access_info>>.
 
 | 10+2N
-| BLOCK_HIGH[M]
-| uint32
-| See <<table_mem_blocks>>.
-
-| 10+2N+M
-| BLOCK_LOW[M]
-| uint32
-| See <<table_mem_blocks>>.
+| BLOCK[]
+| uint32[2]
+| Blocks in the scatter-gather list describing the memory being associated with
+the memory parcel, encoded as in <<table_mem_blocks>>.
 
 |===
 
@@ -1427,24 +1875,35 @@ in <<table_mem_access>>.
 ! Description
 
 ! RPMI_SUCCESS
-! New access permissions applied to the creator endpoint.
-Receiver endpoints can now accept the memory using the returned MEM_PARCEL_ID.
+! Memory parcel successfully created.
 
 ! RPMI_ERR_DENIED
-! The creator endpoint does not have access to the memory.
+! The creator endpoint does not have ownership of the memory.
 
 ! RPMI_ERR_HW_FAULT
-! Hardware limitations (e.g. memory firewalling technology) don't allow access
-to the memory to be granted to one or more of the receivers.
+! 
+
+Hardware limitations (e.g. memory isolation technology) do not allow access to
+the memory to be changed for the creator endpoint or granted to one or more of
+the receiver endpoints.
 
 ! RPMI_ERR_INVALID_PARAM
 !
 
-- The access being granted to a receiver exceeds the access of the endpoint
-creating the memory parcel.
+- The residual access requested for the creator exceeds its current access.
 
 - The endpoint creating the memory parcel is not the REE/TEE this service is
 being invoked from or one of its proxied endpoints.
+
+- The access being granted to a receiver exceeds the access of the endpoint
+creating the memory parcel.
+
+- Invalid memory description.
+
+- One or more memory blocks are part of another active parcel.
+
+- FINALIZE is set to 1 and the resulting memory parcel contains no memory
+blocks.
 
 !===
 - Other errors <<table_error_codes>>.
@@ -1452,61 +1911,29 @@ being invoked from or one of its proxied endpoints.
 | 1
 | MEM_PARCEL_ID
 | uint32
-| Device-unique identifier representing the newly created memory parcel. This
-identifier can be used by the receivers to accept and thereby access the memory.
-
-If the request was the first part of a multi-segment memory operation, then
-MEM_PARCEL_ID is not yet usable with any other service except TEE_MEMORY_SEGMENT_SEND.
+| Unique identifier representing the newly created memory parcel.
 
 |===
 
-[#srvgrp_tee_memory_parcel_accept]
-==== Service: TEE_MEMORY_PARCEL_ACCEPT (SERVICE_ID: 0x0A)
-This service is used by an endpoint to accept memory to which it has been granted
-access and/or ownership.
+[#srvgrp_tee_memory_parcel_append]
+==== Service: TEE_MEMORY_PARCEL_APPEND (SERVICE_ID: 0x0E)
 
-In this call, the endpoint passes the memory parcel identifier
-representing the memory it is accepting, together with associated information
-used during parcel creation (which is used for validation), i.e. 
+This service must be called by an endpoint which created a memory parcel using
+the TEE_MEMORY_PARCEL_CREATE service with the FINALIZE flag set to 0 to append
+additional memory to it.
 
-- the identifier of the endpoint which created the memory parcel and its
-residual access rights (see <<srvgrp_tee_memory_parcel_create>>)
+This service can be called multiple times on the same memory parcel as long as
+it has not been finalized by invoking it with the FINALIZE field set to 1.
+Memory blocks belonging to the same memory parcel must not overlap, including
+memory blocks specified in the TEE_MEMORY_PARCEL_CREATE service and all subsequent
+invocations of the TEE_MEMORY_PARCEL_APPEND service.
 
-- its own expected access rights to the memory
+A failure to append memory to a valid and not finalized memory parcel causes the
+memory parcel to be destroyed and its identifier to become invalid.
 
-- optionally, in case of multiple endpoints having been granted access to the
-memory by the memory parcel, the list of the their identifiers and their access
-rights to it.
-
-[NOTE]
-====
-The ZERO flag is useful to preserve the confidentiality on memory content for
-use cases in which the original owner has completely removed its access when
-granting it to other endpoints (i.e. it has temporarily lent the memory to other
-endpoints).
-
-The framework complies with this request even if the endpoint is shutdown or
-abort, thus causing all of the memory it was granted access at runtime to be
-available for its owner to reclaim.
-====
-
-[NOTE]
-====
-If a GPA_HINT is requested but the endpoint is not running on top of a
-hypervisor, it's not in the scope of the framework to provide a PA satisfying
-the hint. The framework can only return the PA(s) corresponding to the memory
-which is part of the transaction, since it cannot perform any additional
-translation. If these PA(s) do not satisfy the hint, the framework will fail with
-RPMI_ERR_FAILED.
-
-Endpoints are expected to discover by other means whether they are running or
-not on top of a hypervisor.
-====
-
-
-[#table_tee_memory_parcel_accept_request_data]
+[#table_tee_memory_parcel_append_request_data]
 .Request Data
-[cols="2, 6, 2, 18a", width=100%, align="center", options="header"]
+[cols="3, 6, 3, 18a", width=100%, align="center", options="header"]
 |===
 | Word
 | Name
@@ -1514,159 +1941,52 @@ not on top of a hypervisor.
 | Description
 
 | 0
-| ACCEPTOR_ID
-| uint32
-| Identifier of the endpoint which is accepting the memory parcel.
-
-This is either the identity of the calling TEE or REE, or of an endpoint which
-is proxied by the calling TEE or REE.
-
-| 1
-| ACCESS
-| uint32
-| Access permissions that the accepting endpoint is expected to have been
-granted on the memory being accepted. This must match the access declared for it
-in the memory parcel.
-
-Encoding as in <<table_mem_access>>.
-
-| 2
 | MEM_PARCEL_ID
 | uint32
-| Device-unique identifier representing the memory parcel being accepted.
+| Identifier of the memory parcel to which the memory is being added. 
 
-| 3
-| NONCE
-| uint32
-| A token nonce set by the endpoint which created the memory parcel and
-associated to it.
-
-| 4
-| CREATOR_ID
-| uint32
-| Identifier of the endpoint which invoked the TEE_MEMORY_PARCEL_CREATE, leading
-to the creation of the memory parcel being accepted by this service.
-
-| 5
-| CREATOR_ACCESS
-| uint32
-| Access permissions that the creator of the parcel retained as part of the
-invocation to TEE_MEMORY_PARCEL_CREATE.
-
-Encoding as in <<table_mem_access>>.
-
-| 6
+| 1
 | FLAGS
 | uint32
 | 
 
-[cols="2,5, 10a", options="header"]
+[cols="2,5, 9a", options="header"]
 !===
 ! Bits
 ! Field
 ! Description
 
-! [31:30]
-! GPA_HINT
+! [31]
+! FINALIZE
 !
 
-Whether the framework must use the ALIGNMENT or ADDRESS hints when selecting the
-returned address. The framework will return error if the hint, when requested,
-cannot be satisfied.
+If this bit is set to 1 then the memory parcel is finalized as the result of a
+successful return from this service.
 
+If this bit is set to 0 then additional calls to this service are allowed.
 
-   0b00: No hint.
-   0b01: Use ALIGNMENT hint.
-   0b10: Use ADDRESS hint.
-   0b11: Reserved.
-
-! [29:25]
-! ALIGNMENT
-! Must be 0 if GPA_HINT is not `0b01`.
-
-The returned address needs to be aligned at the 2^n^ 4kB boundary, with n being
-the value of the ALIGNMENT flag.
-
-! [24:21]
-! _Reserved_
-! Must be 0.
-
-! [20:20]
-! CHECK_OTHER
-! Framework must perform a validation of the other endpoints and their
-access as passed in the OTHER_ID and OTHER_ACCESS arrays.
-
-   0b0: Do the validation.
-   0b1: No validation.
-
-! [19:19]
-! ZERO
-! Framework must zero this memory _after_ this endpoint has released its access
-to it and _before_ the memory parcel is reclaimed by the endpoint which created
-it.
-
-   0b0: Zeroing is not required.
-   0b1: Zeroing is required.
-
-! [18:0]
+! [30:0]
 ! _Reserved_
 ! Must be 0.
 
 !===
 
-| 7
-| ADDRESS_HIGH
+| 2
+| BLOCK_CNT
 | uint32
-| Upper 32-bit of the address at which the framework must return the memory.
+| Number (N) of memory blocks being added. Can be 0 only if FINALIZE is set to 1
+and the memory parcel already contains at least one memory block.
 
-Must be 0 if GPA_HINT is not `0b10`.
+| 3
+| BLOCK[]
+| uint32[2]
+| Blocks in the scatter-gather list describing the memory being appended to
+the memory parcel, encoded as in <<table_mem_blocks>>.
 
-| 8
-| ADDRESS_LOW
-| uint32
-| Lower 32-bit of the address at which the framework must return the memory.
-The address needs to be 4kB aligned.
-
-Must be 0 if GPA_HINT is not `0b10`.
-
-| 9
-| MAX_PAGES
-| uint32
-| Maximum size of the memory (in number of pages) that the caller is ready to
-accept.
-
-The framework will fail this request if the total size of the memory associated
-to the memory parcel exceeds this maximum size.
-
-| 10
-| OTHER_CNT
-| uint32
-| Total number (N) of other endpoints which were granted access to the memory by
-the memory parcel.
-
-If the accepting endpoint requests the framework to validate them (CHECK_OTHER
-flag), this list must contain the identifiers of all endpoints, other than the
-acceptor, listed in the call to TEE_MEMORY_PARCEL_CREATE that created this
-memory parcel, excluding the identifier of the endpoint that created the
-parcel itself, whose identifier and access is passed in CREATOR_ID and
-CREATOR_ACCESS and are always validated by the framework.
-
-Must be 0 if CHECK_OTHER flag is not set.
-
-| 11
-| OTHER_ID[N]
-| uint32
-| Identifiers of the endpoints which were being granted access to the memory in
-addition to the endpoint which is accepting it and the one which created it.
-
-| 11+N
-| OTHER_ACCESS[N]
-| uint32
-| Access permission for each endpoint in OTHER_ID, encoded as in <<table_mem_access>>.
 
 |===
 
-[#table_tee_memory_parcel_accept_response_data]
+[#table_tee_memory_parcel_append_response_data]
 .Response Data
 [cols="2, 5, 2, 18a", width=100%, align="center", options="header"]
 |===
@@ -1680,25 +2000,302 @@ addition to the endpoint which is accepting it and the one which created it.
 | int32
 | Return error code.
 
-[cols="5,5a", options="header"]
+[cols="5,6a", options="header"]
 !===
 ! Error Code
 ! Description
 
 ! RPMI_SUCCESS
-! Memory has been successfully accepted and made available by the framework.
-
-If the memory parcel described a memory donation, it has now been
-destroyed and its identifier can be reused by the framework.
+! Memory successfully added to the memory parcel.
 
 ! RPMI_ERR_DENIED
-! ZERO flag is set but the accepting endpoint has no write access to it.
+! The creator endpoint does not have ownership of the memory.
+
+! RPMI_ERR_HW_FAULT
+!
+
+Hardware limitations (e.g. memory isolation technology) do not allow access to
+the memory to be changed for the creator endpoint or granted to one or more of
+the receiver endpoints.
+
+! RPMI_ERR_INVALID_PARAM
+!
+
+- Invalid MEM_PARCEL_ID.
+
+- The access being granted to a receiver exceeds the access of the endpoint
+creating the memory parcel.
+
+- The memory parcel was not created by the calling endpoint or one of its
+proxied endpoints.
+
+- The memory parcel has already been finalized.
+
+- One or more memory blocks overlap with memory already in the parcel.
+
+- One or more memory blocks are part of another active parcel.
+
+- FINALIZE is set to 1 and the resulting memory parcel contains no memory
+blocks.
+
+!===
+- Other errors <<table_error_codes>>.
+|===
+
+
+[#srvgrp_tee_memory_parcel_accept]
+==== Service: TEE_MEMORY_PARCEL_ACCEPT (SERVICE_ID: 0x0F)
+This service is used by an endpoint to accept memory to which it has been granted
+access and/or ownership.
+
+Memory parcel acceptance is considered complete only after all the memory
+associated with the memory parcel has been obtained via the
+TEE_MEMORY_PARCEL_ACCEPT service and optional additional invocations of the
+TEE_MEMORY_PARCEL_ACCEPT_MEMORY service.
+
+In this call, the endpoint passes the memory parcel identifier
+representing the memory it is accepting, together with associated information
+used during parcel creation (which is used for validation), i.e. 
+
+- The identifier of the endpoint which created the memory parcel and its
+residual access rights (see <<srvgrp_tee_memory_parcel_create>>).
+
+- Its own expected access rights to the memory.
+
+- Optionally, in case of multiple endpoints having been granted access to the
+memory by the memory parcel, the list of their identifiers and their access
+rights to it.
+
+Upon success, the response contains the memory block descriptors associated with
+the memory parcel.
+
+The memory is returned as described in <<table_mem_blocks>> and segmented by
+means of partial indexing if it does not fit in the transport buffer. The
+RETURNED field is set to the number of memory blocks returned in the response
+data, and the REMAINING field contains the remaining number of blocks which need
+to be returned. The calling endpoint is expected to continue the acceptance of
+the parcel by retrieving this memory in subsequent calls to the
+TEE_MEMORY_PARCEL_ACCEPT_MEMORY, until a successful response with the
+REMAINING field set to 0.
+
+The acceptance of the memory parcel is not considered complete (and the memory
+is not accessible to the caller) until all the memory blocks associated with it
+have been received.
+
+[NOTE]
+====
+
+The ZERO flag is useful to preserve the confidentiality on memory content for
+use cases in which the original owner has completely removed its access when
+granting it to other endpoints (i.e. it has temporarily lent the memory to other
+endpoints).
+
+The framework complies with this request even if the endpoint is shut down, thus
+causing all of the memory it was granted access to at runtime to be available
+for its owner to reclaim.
+
+====
+
+[NOTE]
+====
+
+If a GPA_HINT is requested but the endpoint is not running on top of a
+hypervisor, it is outside the scope of the framework to provide a PA satisfying
+the hint. The framework can only return the PA(s) corresponding to the memory
+which is part of the transaction, since it cannot perform any additional
+translation. If these PA(s) do not satisfy the hint, the framework will fail with
+RPMI_ERR_DENIED.
+
+Endpoints are expected to discover by other means whether they are running or
+not on top of a hypervisor.
+
+====
+
+
+[#table_tee_memory_parcel_accept_request_data]
+.Request Data
+[cols="2, 6, 3, 18a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| MEM_PARCEL_ID
+| uint32
+| Unique identifier representing the memory parcel being accepted.
+
+| 1
+| NONCE
+| uint32
+| A token nonce set by the endpoint which created the memory parcel and
+associated with it.
+
+| 2
+| ACCEPTOR_INFO
+| uint32[2]
+| Identifier of the endpoint which is accepting the memory parcel and its access
+permissions to it, encoded as in <<table_endpoint_access_info>>.
+
+| 4
+| CREATOR_INFO
+| uint32[2]
+| Identifier of the endpoint which invoked the TEE_MEMORY_PARCEL_CREATE service,
+leading to the creation of the memory parcel being accepted by this service, and
+its residual access to the memory, encoded as in <<table_endpoint_access_info>>.
+
+
+| 6
+| FLAGS
+| uint32
+| 
+
+[cols="2,5, 10a", options="header"]
+!===
+! Bits
+! Field
+! Description
+
+! [31]
+! ZERO
+!
+
+Framework must zero this memory _after_ this endpoint has released its access to
+it and _before_ the memory parcel is reclaimed by the endpoint which created it.
+In case of multiple receivers, the framework can zero the memory only as part of
+the memory parcel being reclaimed.
+
+   0b0: Zeroing is not required.
+   0b1: Zeroing is required.
+
+! [30:29]
+! GPA_HINT
+!
+
+Whether the framework must use the ALIGNMENT or ADDRESS hints when selecting the
+returned address. The framework will return error if the hint, when requested,
+cannot be satisfied.
+
+
+   0b00: No hint.
+   0b01: Use ALIGNMENT hint.
+   0b10: Use ADDRESS hint.
+   0b11: Reserved.
+
+! [28:24]
+! ALIGNMENT
+! Must be 0 if GPA_HINT is not `0b01`.
+
+The returned address needs to be aligned at the 2^n^ 4 KiB boundary, with n being
+the value of the ALIGNMENT flag.
+
+! [23:20]
+! _Reserved_
+! Must be 0.
+
+! [19]
+! CHECK_OTHER
+! Framework must perform a validation of the other endpoints and their access as
+passed in the OTHER_INFO array.
+
+   0b0: No validation.
+   0b1: Do the validation.
+
+! [18:0]
+! _Reserved_
+! Must be 0.
+
+!===
+
+| 7
+| ADDRESS_LOW
+| uint32
+| Lower 32-bit of the address at which the framework must return the memory.
+The address needs to be 4 KiB aligned.
+
+Must be 0 if GPA_HINT is not `0b10`.
+
+| 8
+| ADDRESS_HIGH
+| uint32
+| Upper 32-bit of the address at which the framework must return the memory.
+
+Must be 0 if GPA_HINT is not `0b10`.
+
+| 9
+| MAX_PAGES
+| uint32
+| Maximum size of the memory (in number of pages) that the caller is ready to
+accept.
+
+The framework will fail this request if the total size of the memory associated
+with the memory parcel exceeds this maximum size.
+
+| 10
+| OTHER_CNT
+| uint32
+| Total number of other endpoints which were granted access to the memory by
+the memory parcel.
+
+If the accepting endpoint requests the framework to validate them (CHECK_OTHER
+flag), this list must contain the information of all endpoints, other than the
+acceptor, listed in the call to the TEE_MEMORY_PARCEL_CREATE service that
+created this memory parcel, excluding the endpoint that created the parcel
+itself, passed in CREATOR_INFO, which is always validated by the framework.
+
+Must be 0 if CHECK_OTHER flag is not set.
+
+| 11
+| OTHER_INFO[]
+| uint32[2]
+| Array of identifiers of the endpoints that were granted access to the memory
+by the memory parcel and their access, encoded as in
+<<table_endpoint_access_info>>.
+
+|===
+
+[#table_tee_memory_parcel_accept_response_data]
+.Response Data
+[cols="2, 4, 3, 18a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="5,6a", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! The memory block descriptors have been successfully returned. If REMAINING is
+0, the memory parcel acceptance is complete and the framework makes the memory
+accessible to the accepting endpoint.
+
+If the memory parcel described a memory donation and the REMAINING field is
+returned as 0, the parcel has now been destroyed and its identifier can be
+reused by the framework.
+
+! RPMI_ERR_DENIED
+! 
+- ZERO flag is set but the accepting endpoint has no write access to it.
+
+- GPA_HINT could not be satisfied.
 
 ! RPMI_ERR_INVALID_PARAM
 !
 - Invalid MEM_PARCEL_ID.
 
-- Validation error on ACCEPTOR_ID, OTHER_ID or their access permissions.
+- MEM_PARCEL_ID already accepted.
+
+- Validation error on ACCEPTOR_INFO, CREATOR_INFO or OTHER_INFO.
 
 - Validation error on NONCE.
 
@@ -1714,58 +2311,148 @@ destroyed and its identifier can be reused by the framework.
 - Other errors <<table_error_codes>>.
 
 | 1
-| FLAGS
-| uint32
-| 
-
-[cols="2,5, 9a", options="header"]
-!===
-! Bits
-! Field
-! Description
-
-! [31:31]
-! MULTI_SEGMENT
-! This field is set to 1 if this is the first segment of a multi-segment
-memory management response.
-
-The following segments will be retrieved via the
-TEE_MEMORY_SEGMENT_RECEIVE service.
-
-! [30:0]
-! _Reserved_
-! Must be 0.
-
-!===
-
-| 2
 | PAGE_CNT
 | uint32
-| Total size of the memory, in number of 4kB pages.
+| Total size of the memory, in number of 4 KiB pages.
+
+| 2
+| REMAINING
+| uint32
+| Remaining blocks to be retrieved, by calling TEE_MEMORY_PARCEL_ACCEPT_MEMORY.
 
 | 3
-| BLOCK_CNT
+| RETURNED
 | uint32
-| Total number (M) of contiguous memory blocks. On success, will never be 0.
+| Total number of contiguous memory blocks returned in BLOCK[].
 
 | 4
-| BLOCK_HIGH[M]
-| uint32
-| See <<table_mem_blocks>>.
+| BLOCK[]
+| uint32[2]
+| Blocks in the scatter-gather list describing the memory associated with the
+memory parcel, from index 0, encoded as described in <<table_mem_blocks>>.
 
-| 4+M
-| BLOCK_LOW[M]
+|===
+
+[#srvgrp_tee_memory_parcel_accept_memory]
+==== Service: TEE_MEMORY_PARCEL_ACCEPT_MEMORY (SERVICE_ID: 0x10)
+
+This service is used by an endpoint following a successful invocation of the
+TEE_MEMORY_PARCEL_ACCEPT service returning a response with the REMAINING field
+greater than 0.
+
+The calling endpoint will need to call this service with the appropriate
+START_INDEX until the REMAINING field returns 0, at which point the acceptance
+of the memory parcel is considered complete.
+
+Any error returned by an invocation of this service on a memory parcel whose
+acceptance had been successfully initiated via the TEE_MEMORY_PARCEL_ACCEPT
+service will abort it for the current accepting endpoint.
+
+[#table_tee_memory_parcel_accept_memory_request_data]
+.Request Data
+[cols="2, 6, 2, 18a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| MEM_PARCEL_ID
 | uint32
-| See <<table_mem_blocks>>.
+| Unique identifier representing the memory parcel being accepted.
+TEE_MEMORY_PARCEL_ACCEPT must have already been called on this memory parcel
+identifier.
+
+| 1
+| ACCEPTOR_ID
+| uint32
+|
+
+Identifier of the endpoint which is accepting the memory parcel. This field must
+match the ENDPOINT_ID in the ACCEPTOR_INFO field of the TEE_MEMORY_PARCEL_ACCEPT
+service invocation which initiated the acceptance of MEM_PARCEL_ID for this
+endpoint.
+
+| 2
+| START_INDEX
+| uint32
+| Start index in the scatter-gather list at which to retrieve the memory.
+
+For the first call, START_INDEX must match the value of the RETURNED field in
+the TEE_MEMORY_PARCEL_ACCEPT response. For each subsequent call in the same
+acceptance sequence, START_INDEX must equal the sum of START_INDEX from the
+previous request and RETURNED from the previous response.
+
+|===
+
+[#table_tee_memory_parcel_accept_memory_response_data]
+.Response Data
+[cols="2, 4, 3, 18a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="5,6a", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! The memory block descriptors have been successfully returned.
+
+If REMAINING is 0, the memory parcel acceptance is complete and the framework
+makes the memory accessible to the accepting endpoint.
+
+If REMAINING is 0 and the memory parcel described a memory donation, it has now
+been destroyed and its identifier can be reused by the framework.
+
+! RPMI_ERR_INVALID_PARAM
+!
+- Invalid MEM_PARCEL_ID.
+
+- Validation error on ACCEPTOR_ID.
+
+- START_INDEX does not match the expected subsequent index in the acceptance
+sequence.
+
+
+!===
+- Other errors <<table_error_codes>>.
+
+| 1
+| REMAINING
+| uint32
+| Remaining blocks to be retrieved.
+
+| 2
+| RETURNED
+| uint32
+| Total number of contiguous memory blocks returned in BLOCK[] from index
+START_INDEX.
+
+| 3
+| BLOCK[]
+| uint32[2]
+| Blocks in the scatter-gather list describing the memory associated with the
+memory parcel, from START_INDEX, encoded as described in
+<<table_mem_blocks>>.
 
 |===
 
 [#srvgrp_tee_memory_parcel_release]
-==== Service: TEE_MEMORY_PARCEL_RELEASE (SERVICE_ID: 0x0B)
+==== Service: TEE_MEMORY_PARCEL_RELEASE (SERVICE_ID: 0x11)
 This service is called by an endpoint which was granted access (but not
-ownership) to some memory via a memory parcel, to release it back to the
-memory parcel creator, who can reclaim it back by using the
-TEE_MEMORY_PARCEL_RECLAIM service.
+ownership) to some memory via a memory parcel, to release it back to the memory
+parcel creator, which can reclaim it using the TEE_MEMORY_PARCEL_RECLAIM
+service.
 
 If multiple endpoints proxied by the same physical endpoint were granted access
 to memory via the same memory parcel, a single invocation of this service, listing
@@ -1773,10 +2460,10 @@ all of them in the ENDPOINT_ID array, can be performed by the physical endpoint
 which proxies them.
 
 This service can also be used by an endpoint which is in the process of
-accepting a multi-segment memory parcel (i.e. it hasn't yet received a response
-to the TEE_MEMORY_SEGMENT_RECEIVE service with the LAST_SEGMENT bit set) to
-abort the operation. The parcel is thereby returned to the state it had before
-the multi-segment acceptance sequence by this endpoint had started.
+accepting a multi-segment memory parcel (i.e. it has not yet received a response
+to the TEE_MEMORY_PARCEL_ACCEPT_MEMORY service with the REMAINING field set to
+0) to abort the operation. The parcel is thereby returned to the state it had
+before the multi-segment acceptance sequence by this endpoint had started.
 
 [NOTE]
 ====
@@ -1791,10 +2478,10 @@ instead of them all zeroing the memory, the framework would be able to operate
 on it a single time.
 
 This flag should be used for this second purpose only after careful
-consideration, since zeroing large amount of memory from within the framework
+consideration, since zeroing large amounts of memory from within the framework
 might have an impact on the overall system responsiveness (e.g. it is
-implementation dependent if and which portions of the framework are capable of
-running with interrupts masked).
+implementation dependent if and which portions of the framework run with
+interrupts masked).
 
 ====
 
@@ -1810,7 +2497,7 @@ running with interrupts masked).
 | 0
 | MEM_PARCEL_ID
 | uint32
-| Device-unique identifier representing the memory parcel being released.
+| Unique identifier representing the memory parcel being released.
 
 | 1
 | FLAGS
@@ -1823,7 +2510,7 @@ running with interrupts masked).
 ! Field
 ! Description
 
-! [31:31]
+! [31]
 ! ZERO
 ! Request the framework to zero the memory before it is returned to the
 memory parcel creator.
@@ -1890,19 +2577,22 @@ access to it.
 
 - ZERO flag is set, but some of the memory is classified as device memory.
 
-- Invalid FLAG.
+- Invalid FLAGS.
 
-- Not all listed endpoints had been granted access to the memory referred to by
-the memory parcel (or they have already released their claim to it).
+- Not all listed endpoints had been granted access to the memory referenced by
+the memory parcel (or they have already released it). Access and acceptance
+state for the remaining endpoints whose identifiers are in the ENDPOINT_ID array
+is unmodified.
 
 !===
 - Other errors <<table_error_codes>>.
 |===
 
 [#srvgrp_tee_memory_parcel_reclaim]
-==== Service: TEE_MEMORY_PARCEL_RECLAIM (SERVICE_ID: 0x0C)
+==== Service: TEE_MEMORY_PARCEL_RECLAIM (SERVICE_ID: 0x12)
 This service is called by an endpoint which had previously created a memory
-parcel to reclaim access to the memory and access right it had before its creation.
+parcel to reclaim access to the memory and to restore the access rights it had
+before the parcel's creation.
 A successful completion of this service destroys the memory parcel, whose
 identifier can then be reused by the framework for a new parcel.
 
@@ -1915,16 +2605,25 @@ ownership transfer after it has been accepted, since acceptance of such a parcel
 destroys it and hence makes the identifier invalid.
 
 This service can also be used by an endpoint which is in the process of creating
-a multi-segment memory parcel (i.e. it hasn't yet invoked the
-TEE_MEMORY_SEGMENT_SEND service with the LAST_SEGMENT bit set) to abort the
-operation. The parcel is thereby destroyed and its identifier can be reused by
-the framework.
+a multi-segment memory parcel (i.e. it has not yet invoked the
+TEE_MEMORY_PARCEL_APPEND service with the FINALIZE field set to 1) to abort
+the operation. The parcel is thereby destroyed and its identifier can be reused
+by the framework.
+
+If this service is called while an endpoint is in the process of accepting the
+memory parcel but has not completed it (multiple invocations of the
+TEE_MEMORY_PARCEL_ACCEPT_MEMORY service on segmented memory), the acceptance of
+the multi-segment memory parcel will be aborted and the next invocation of the
+TEE_MEMORY_PARCEL_ACCEPT_MEMORY service on the same memory parcel
+will fail with RPMI_ERR_INVALID_PARAM (invalid MEM_PARCEL_ID).
 
 [NOTE]
 ====
-In case of a REE/TEE hosting multiple endpoints, it is not necessary to specify
-on behalf of which the memory is being reclaimed, since the knowledge of the
-creator of the parcel is implicit in the MEM_HANDLE itself.
+
+In case of an REE/TEE proxying multiple endpoints, it is not necessary to specify
+on behalf of which of them the memory is being reclaimed, since the knowledge of
+the creator of the parcel is contained in the memory parcel itself.
+
 ====
 
 [#table_tee_memory_parcel_reclaim_request_data]
@@ -1957,7 +2656,7 @@ creator of the parcel is implicit in the MEM_HANDLE itself.
 | int32
 | Return error code.
 
-[cols="5,5a", options="header"]
+[cols="5,6a", options="header"]
 !===
 ! Error Code
 ! Description
@@ -1973,7 +2672,7 @@ creator of the parcel is implicit in the MEM_HANDLE itself.
 !
 - Invalid/unknown MEM_PARCEL_ID.
 
-- The memory parcel doesn't refer to memory owned by any of the endpoints hosted
+- The memory parcel does not refer to memory owned by any of the endpoints proxied
 by the caller.
 
 !===
@@ -1990,7 +2689,7 @@ by the caller.
 ! Field
 ! Description
 
-! [31:31]
+! [31]
 ! ZEROED
 ! The memory was zeroed by the framework before the original access was
 restored and after the last of the receivers released the parcel.
@@ -2006,266 +2705,18 @@ restored and after the last of the receivers released the parcel.
 
 |===
 
-[#srvgrp_tee_memory_segment_send]
-==== Service: TEE_MEMORY_SEGMENT_SEND (SERVICE_ID: 0x0D)
-This service is used to complete the creation of a memory parcel whose memory
-description doesn't fit in the RPMI transport buffer used for the
-TEE_MEMORY_PARCEL_CREATE service.
-
-In such a case, the endpoint sets the MULTI_SEGMENT bit to 1 in the
-TEE_MEMORY_PARCEL_CREATE service, and completes the creation by invoking one or
-more time the TEE_MEMORY_SEGMENT_SEND service until all the memory has been
-completely described. The parcel is considered created (and no more segments can
-be added) when a segment with the LAST_SEGMENT flag bit set is sent.
-
-[NOTE]
-====
-In the case of a multi-segment parcel, the new access permissions for the
-creator are applied only when the last segment for the parcel is sent and the
-TEE_MEMORY_SEGMENT_SEND completes with success.
-====
-
-It is implementation specific (and discoverable via TEE_FEATURES_PROBE) if
-multiple concurrent multi-segment TEE_MEMORY_PARCEL_CREATE services are supported by
-the framework.
-
-[NOTE]
-====
-This service doesn't require the calling REE/TEE to specify the endpoint which
-is continuing the creation of the memory parcel, since its identity has already
-been assigned during the initial TEE_MEMORY_PARCEL_CREATE (CREATOR_ID field).
-This service will only verify that the endpoint which initiated its creation is
-the calling REE/TEE or an endpoint it proxies.
-====
-
-[#table_tee_memory_segment_send_request_data]
-.Request Data
-[cols="2, 5, 2, 18a", width=100%, align="center", options="header"]
-|===
-| Word
-| Name
-| Type
-| Description
-
-| 0
-| MEM_PARCEL_ID
-| uint32
-| Identifier obtained from a TEE_MEMORY_PARCEL_CREATE multi-segment service, which this
-service is now continuing.
-
-| 1
-| FLAGS
-| uint32
-| 
-
-[cols="2,4, 9a", options="header"]
-!===
-! Bits
-! Field
-! Description
-
-! [31:31]
-! LAST_SEGMENT
-! 
-   0b0: More segments to be sent.
-   0b1: This is the last segment.
-
-! [30:0]
-! _Reserved_
-! Must be 0.
-
-!===
-
-| 2
-| BLOCK_CNT
-| uint32
-| Total number (M) of contiguous memory blocks. Cannot be 0.
-
-| 3
-| BLOCK_HIGH[M]
-| uint32
-| See <<table_mem_blocks>>.
-
-| 3+M
-| BLOCK_LOW[M]
-| uint32
-| See <<table_mem_blocks>>.
-
-|===
-
-[#table_tee_memory_segment_send_response_data]
-.Response Data
-[cols="2, 3, 2, 18a", width=100%, align="center", options="header"]
-|===
-| Word
-| Name
-| Type
-| Description
-
-| 0
-| STATUS
-| int32
-| Return error code.
-
-[cols="5,6a", options="header"]
-!===
-! Error Code
-! Description
-
-! RPMI_SUCCESS
-! Memory added to the memory parcel.
-
-! RPMI_ERR_DENIED
-! The endpoint creating the memory parcel does not have access to the memory or
-has less access than it is trying to grant with the parcel to other endpoints.
-
-! RPMI_ERR_HW_FAULT
-! Hardware limitations (e.g. memory firewalling technology) don’t allow access
-to the memory to be granted to one or more of the receivers.
-
-! RPMI_ERR_INVALID_PARAM
-!
-- The calling REE/TEE does not proxies the endpoint which initiated the creation
-of the parcel.
-
-!===
-- Other errors <<table_error_codes>>.
-
-|===
-
-[#srvgrp_tee_memory_segment_receive]
-==== Service: TEE_MEMORY_SEGMENT_RECEIVE (SERVICE_ID: 0x0E)
-This service is used by an endpoint following an invocation of TEE_MEMORY_ACCEPT
-with the MULTI_SEGMENT flag set in the response data, i.e. when the memory
-description did not fit in the maximum message size supported by the transport.
-
-The acceptance of the memory is not considered complete (and the memory is not
-accessible to the caller) until the last segment describing it has been
-received.
-
-It is implementation specific (and discoverable via TEE_FEATURES_PROBE) if
-multiple concurrent multi-segment TEE_MEMORY_ACCEPT services are supported by
-the framework.
-
-[#table_tee_memory_segment_receive_request_data]
-.Request Data
-[cols="2, 5, 2, 18a", width=100%, align="center", options="header"]
-|===
-| Word
-| Name
-| Type
-| Description
-
-| 0
-| ACCEPTOR_ID
-| uint32
-| Identifier of the endpoint which is continuing a TEE_MEMORY_ACCEPT operation.
-
-It must match the ACCEPTOR_ID passed in the TEE_MEMORY_PARCEL_ACCEPT service
-call which initiated the accept operation.
-
-| 1
-| MEM_PARCEL_ID
-| uint32
-| Identifier representing the memory parcel being accepted.
-
-|===
-
-[#table_tee_memory_segment_receive_response_data]
-.Response Data
-[cols="2, 5, 2, 18a", width=100%, align="center", options="header"]
-|===
-| Word
-| Name
-| Type
-| Description
-
-| 0
-| STATUS
-| int32
-| Return error code.
-
-[cols="5,6a", options="header"]
-!===
-! Error Code
-! Description
-
-! RPMI_SUCCESS
-! The service completed successfully.
-
-If this was the last segment:
-
-- the new access permissions for the accepting endpoint have been applied by the
-framework,
-
-- no further call of TEE_MEMORY_SEGMENT_RECEIVE on this memory parcel can be
-issued by this accepting endpoint.
-
-! RPMI_ERR_INVALID_PARAM
-! 
-- Unknown MEM_PARCEL_ID, or not part of an in-progress multi-segment memory
-acceptance operation.
-
-- ACCEPTOR_ID does not belong to the calling REE/TEE.
-
-- ACCEPTOR_ID does not correspond to the endpoint which initiated the accept
-operation.
-
-!===
-- Other errors <<table_error_codes>>.
-
-| 1
-| FLAGS
-| uint32
-| 
-
-[cols="2,4, 9a", options="header"]
-!===
-! Bits
-! Field
-! Description
-
-! [31:31]
-! LAST_SEGMENT
-! 
-   0b0: More segments to be received.
-   0b1: This is the last segment.
-
-! [30:0]
-! _Reserved_
-! Must be 0.
-
-!===
-
-| 2
-| BLOCK_CNT
-| uint32
-| Total number (M) of contiguous memory blocks. On success, it will be 0.
-
-| 3
-| BLOCK_HIGH[M]
-| uint32
-| See <<table_mem_blocks>>.
-
-| 3+M
-| BLOCK_LOW[M]
-| uint32
-| See <<table_mem_blocks>>.
-
-|===
-
 [#srvgrp_tee_register_for_lifecycle_info]
-==== Service: TEE_REGISTER_FOR_LIFECYCLE_INFO (SERVICE_ID: 0x0F)
-When a hypervisor is present in a domain, EEs (as VMs), can be created and
-destroyed at runtime. The lifecycle services are meant to allow other REEs and
-TEEs to be made aware of information about the instantiation of a new physical
-endpoint (usually REEs, but potentially also TEEs) when they are created, their
-destruction or a change in their identity, for example as an effect of
-progressing in a chain of bootloaders.
+==== Service: TEE_REGISTER_FOR_LIFECYCLE_INFO (SERVICE_ID: 0x13)
+When a hypervisor is present in a domain, REEs and/or TEEs (as VMs) can be
+created and destroyed at runtime. The lifecycle services are meant to allow
+other REEs and TEEs to be made aware of information about the instantiation of a
+new physical endpoint (usually REEs, but potentially also TEEs) when they are
+created, their destruction or a change in the services they support, for example
+as an effect of progressing in a chain of bootloaders.
 
-They complement the TEE_PROBE_SYSTEM service, which provides information on the
-whole system at the moment it is invoked, by allowing REEs and TEEs to stay up
-to date with the state of whole system as it changes over time.
+They complement the TEE_PROBE services, which provide information on the
+system at the moment they are invoked, by allowing REEs and TEEs to stay up
+to date with the state of the whole system as it changes over time.
 
 The TEE_ON_START_INFO, TEE_ON_SHUTDOWN_INFO and TEE_ON_CHANGED_INFO differ from
 other services in this service group by being invoked by the framework itself
@@ -2281,15 +2732,15 @@ framework will guarantee that:
 
 * No message from a newly created or changed REE/TEE is delivered to the
 receiving endpoint until it has completed the processing of the
-TEE_ON_START_INFO service.
+TEE_ON_START_INFO or TEE_ON_CHANGED_INFO service.
 
-* No message from a destroyed EE is delivered to the receiving endpoint after
-the framework initiate the delivery the TEE_ON_SHUTDOWN_INFO (or until a
-REE/TEE with the same identifier is created again at a later time).
+* No message from a destroyed REE/TEE is delivered to the receiving endpoint
+after the framework initiates the delivery of the TEE_ON_SHUTDOWN_INFO service
+(until an REE/TEE with the same identifier is created again at a later time).
 
 * Lifecycle services are strictly serialized, specifically:
 
-** They are delivered in the same order for all receivers.
+** They are delivered in the same order to all receivers.
 
 ** In case of a receiver gracefully yielding to the framework during the
 processing of a message (by returning the RPMI_ERR_IO error code), no further
@@ -2298,7 +2749,7 @@ processing is completed with a non-yielding response.
 
 [#table_tee_register_for_lifecycle_info_request_data]
 .Request Data
-[cols="2, 5, 2, 18a", width=100%, align="center", options="header"]
+[cols="2, 4, 2, 18a", width=100%, align="center", options="header"]
 |===
 | Word
 | Name
@@ -2306,11 +2757,10 @@ processing is completed with a non-yielding response.
 | Description
 
 | 0
-| SYSINFO_FORMAT
+| SENDER_ID
 | uint32
-| The format in which the data shall be returned by the framework when a new
-endpoint is created or changed. Needs to be one of the formats (i.e. a single
-bit) returned by the TEE_PROBE_FEATURES service.
+| Identifier of the physical endpoint which is sending the request.  It
+must match the endpoint from which this message is received by the framework.
 
 | 1
 | FLAGS
@@ -2323,7 +2773,7 @@ bit) returned by the TEE_PROBE_FEATURES service.
 ! Field
 ! Description
 
-! [31:31]
+! [31]
 ! REGISTER
 ! 
    0b0: Deregister from lifecycle services.
@@ -2339,7 +2789,7 @@ bit) returned by the TEE_PROBE_FEATURES service.
 
 [#table_tee_register_for_lifecycle_info_response_data]
 .Response Data
-[cols="2, 5, 2, 18a", width=100%, align="center", options="header"]
+[cols="2, 3, 2, 18a", width=100%, align="center", options="header"]
 |===
 | Word
 | Name
@@ -2361,10 +2811,7 @@ bit) returned by the TEE_PROBE_FEATURES service.
 calling endpoint.
 
 ! RPMI_ERR_INVALID_PARAM
-!
-- Caller already registered or deregistered.
-
-- Unsupported format.
+! Caller already registered or deregistered.
 
 !===
 - Other errors <<table_error_codes>>.
@@ -2372,10 +2819,11 @@ calling endpoint.
 |===
 
 [#srvgrp_tee_on_start_info]
-==== Service: TEE_ON_START_INFO (SERVICE_ID: 0x10)
+==== Service: TEE_ON_START_INFO (SERVICE_ID: 0x14)
+
 The framework will send this message to an endpoint which has previously
 registered to receive information about lifecycle events when a new REE or TEE
-is started and registered on the framework.
+is started and registered with the framework.
 
 [NOTE]
 ====
@@ -2390,7 +2838,7 @@ itself, and will reject any attempt by an endpoint to send it.
 
 [#table_tee_on_start_info_request_data]
 .Request Data
-[cols="2, 5, 2, 18a", width=100%, align="center", options="header"]
+[cols="2, 6, 3, 18a", width=100%, align="center", options="header"]
 |===
 | Word
 | Name
@@ -2398,20 +2846,9 @@ itself, and will reject any attempt by an endpoint to send it.
 | Description
 
 | 0
-| ENDPOINT_ID
-| uint32
-| Unique identifier of the REE/TEE.
-
-| 1
-| DATA_LEN
-| uint32
-| Length (N) in bytes of the returned data containing the description of the
-newly created REE/TEE.
-
-| 2
-| DATA[N]
-| uint8
-| Data describing the newly created REE/TEE, in the requested format.
+| ENDPOINT_INFO
+| uint32[2]
+| Information about the newly started REE/TEE, encoded as in <<table_endpoint_info>>.
 
 |===
 
@@ -2437,12 +2874,11 @@ newly created REE/TEE.
 ! RPMI_SUCCESS
 ! Data for newly created REE/TEE has been processed.
 
-
 ! RPMI_ERR_IO
 !
 This error can only be returned by a TEE.
 
-The TEE received a foreign interrupt and could not complete the processing of
+The TEE was interrupted by an interrupt and could not complete the processing of
 the data.
 
 The framework is expected to resend the message after the interrupt has been
@@ -2453,19 +2889,16 @@ delivered to its target.
 The endpoint is not allowed to return any other error.
 
 Any error returned other than the above will be interpreted by the framework as
-the endpoint malfunctioning and will be dealt with by the framework in an
+an endpoint malfunctioning and will be dealt with by the framework in an
 implementation defined manner.
 
 |===
 
 [#srvgrp_tee_on_shutdown_info]
-==== Service: TEE_ON_SHUTDOWN_INFO (SERVICE_ID: 0x11)
+==== Service: TEE_ON_SHUTDOWN_INFO (SERVICE_ID: 0x15)
 The framework will send this message to an endpoint which has previously
 registered to receive information about lifecycle events when an REE or TEE is
-shutdown. It is also called when an endpoint decided to
-programmatically exit the framework by invoking the TEE_EXIT service, or when
-the framework detects the endpoint is malfunctioning and disconnects it from the
-framework itself.
+shut down.
 
 The framework guarantees that this message can only come from the framework
 itself, and will reject any attempt by an endpoint to send it.
@@ -2482,7 +2915,8 @@ itself, and will reject any attempt by an endpoint to send it.
 | 0
 | ENDPOINT_ID
 | uint32
-| Unique identifier of the REE/TEE.
+| Unique identifier of the physical endpoint associated with the REE/TEE which has
+shut down.
 |===
 
 [#table_tee_on_shutdown_info_response_data]
@@ -2529,11 +2963,11 @@ implementation defined manner.
 |===
 
 [#srvgrp_tee_on_changed_info]
-==== Service: TEE_ON_CHANGED_INFO (SERVICE_ID: 0x12)
+==== Service: TEE_ON_CHANGED_INFO (SERVICE_ID: 0x16)
 The framework will send this message to an endpoint which has previously
 registered to receive information about lifecycle events when an existing
-REE/TEE changes its own internal configuration/runtime (typically as a result of
-progressing through the bootloader chain).
+REE/TEE changes its configuration or supported services (typically as a
+result of progressing through the bootloader chain).
 
 The framework guarantees that this message can only come from the framework
 itself, and will reject any attempt by an endpoint to send it.
@@ -2548,7 +2982,7 @@ Same as <<table_tee_on_start_info_request_data>>.
 Same as <<table_tee_on_start_info_response_data>>.
 
 [#srvgrp_tee_call]
-==== Service: TEE_CALL (SERVICE_ID: 0x13)
+==== Service: TEE_CALL (SERVICE_ID: 0x17)
 This service is used to send data synchronously from an endpoint (in an REE or
 TEE) to a TEE.
 
@@ -2581,8 +3015,8 @@ relationship.
 | uint32
 | Identifier of the endpoint which is sending the request.
 
-The framework will verify that this endpoint is associated with the REE/TEE
-which this service is being called from.
+The framework will verify that this endpoint identifier is associated with the
+REE/TEE which this service is being called from.
 
 | 1
 | TARGET_ID
@@ -2597,7 +3031,7 @@ which this service is being called from.
 | 6
 | SERVICE_DATA_LEN
 | uint32
-| Length (N) in bytes of the service data
+| Length (N) in bytes of the service data.
 
 | 7
 | SERVICE_DATA[N]
