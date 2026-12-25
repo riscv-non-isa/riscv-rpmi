@@ -1,0 +1,1131 @@
+:path: src/
+:imagesdir: ../images
+
+ifdef::rootpath[]
+:imagesdir: {rootpath}{path}{imagesdir}
+endif::rootpath[]
+
+ifndef::rootpath[]
+:rootpath: ./../
+endif::rootpath[]
+
+===  Service Group - PHY (SERVICEGROUP_ID: 0x0013)
+This service group is used to discover and control the physical layer (PHY)
+transceivers of the system. A PHY connects a controller, such as a USB, PCIe,
+SATA, Ethernet or display controller, to the physical medium and provides
+functions such as serialization, de-serialization, encoding and decoding.
+Services defined in this group are used to enumerate PHYs, to initialize and
+power them, to select their operating mode, media and speed, and to reset and
+calibrate them.
+
+This service group only applies to PHYs which are external to the controller
+using them. PHY functionality embedded within a controller is managed by the
+controller itself.
+
+Each PHY is identified by a 32-bit integer called PHY_ID. PHY IDs are assigned
+sequentially starting from zero. The application processor obtains the mapping
+between PHY IDs, physical PHYs and their associated controllers through hardware
+description mechanisms such as the Device Tree or ACPI. Each PHY is assigned to
+a single RPMI client.
+
+The following table lists the services in the PHY service group:
+
+[#table_phy_services]
+.PHY Services
+[cols="1, 3, 2, 1", width=100%, align="center", options="header"]
+|===
+| Service ID
+| Service Name
+| Request Type
+| Introduced in RPMI Version
+
+| 0x01
+| PHY_ENABLE_NOTIFICATION
+| NORMAL_REQUEST
+| 2.0
+
+| 0x02
+| PHY_GET_NUM_PHYS
+| NORMAL_REQUEST
+| 2.0
+
+| 0x03
+| PHY_GET_ATTRIBUTES
+| NORMAL_REQUEST
+| 2.0
+
+| 0x04
+| PHY_INIT
+| NORMAL_REQUEST
+| 2.0
+
+| 0x05
+| PHY_EXIT
+| NORMAL_REQUEST
+| 2.0
+
+| 0x06
+| PHY_POWER_ON
+| NORMAL_REQUEST
+| 2.0
+
+| 0x07
+| PHY_POWER_OFF
+| NORMAL_REQUEST
+| 2.0
+
+| 0x08
+| PHY_SET_MODE
+| NORMAL_REQUEST
+| 2.0
+
+| 0x09
+| PHY_SET_MEDIA
+| NORMAL_REQUEST
+| 2.0
+
+| 0x0A
+| PHY_SET_SPEED
+| NORMAL_REQUEST
+| 2.0
+
+| 0x0B
+| PHY_RESET
+| NORMAL_REQUEST
+| 2.0
+
+| 0x0C
+| PHY_CALIBRATE
+| NORMAL_REQUEST
+| 2.0
+
+| 0x0D
+| PHY_CONFIGURE
+| NORMAL_REQUEST
+| 2.0
+|===
+
+The services `PHY_SET_MEDIA`, `PHY_SET_SPEED`, `PHY_RESET`, `PHY_CALIBRATE`
+and `PHY_CONFIGURE` are optional per PHY. The application processor
+discovers whether a PHY supports them through the `FLAGS` field returned by
+`PHY_GET_ATTRIBUTES`. The platform microcontroller must fail an optional
+service with `RPMI_ERR_NOT_SUPPORTED` for a PHY which does not support it.
+
+[#phy-lifecycle]
+==== PHY Lifecycle
+A PHY has an initialization state, which is either initialized or not
+initialized, and a power state, which is either on or off. After system reset,
+every PHY is uninitialized and its power is off, unless the platform has
+already prepared the PHY for an earlier boot stage.
+
+The application processor must initialize the PHY using `PHY_INIT` before
+powering it on. Once initialized, the PHY may undergo multiple power-on
+and power-off cycles. The application processor must ensure that the PHY
+is powered off before calling `PHY_EXIT`.
+
+A PHY may not require an initialization step or a power step. In that case,
+the platform microcontroller must still accept the `PHY_INIT`, `PHY_EXIT`,
+`PHY_POWER_ON` and `PHY_POWER_OFF` services and return `RPMI_SUCCESS`, so
+that the application processor can use the same sequence for every PHY.
+
+All other services of this group are not part of this sequence and the
+application processor may call them in any state of the PHY. A PHY for which
+no mode was set uses a default mode.
+
+[#phy-modes]
+==== PHY Modes
+The mode of a PHY selects the protocol which the PHY implements. It is
+encoded as a 32-bit `MODE` and a 32-bit `SUBMODE`. The meaning of `SUBMODE`
+depends on `MODE` as described in the table below. `SUBMODE` must be `0`
+when the table does not define submodes for a `MODE`.
+
+[#table_phy_modes]
+.PHY Modes
+[cols="2, 3, 6a", width=100%, align="center", options="header"]
+|===
+| MODE
+| Name
+| SUBMODE
+
+| 0x00000000
+| INVALID
+| `0`.
+
+| 0x00000001
+| USB_HOST
+| `0`.
+
+| 0x00000002
+| USB_HOST_LS
+| `0`.
+
+| 0x00000003
+| USB_HOST_FS
+| `0`.
+
+| 0x00000004
+| USB_HOST_HS
+| `0`.
+
+| 0x00000005
+| USB_HOST_SS
+| `0`.
+
+| 0x00000006
+| USB_DEVICE
+| `0`.
+
+| 0x00000007
+| USB_DEVICE_LS
+| `0`.
+
+| 0x00000008
+| USB_DEVICE_FS
+| `0`.
+
+| 0x00000009
+| USB_DEVICE_HS
+| `0`.
+
+| 0x0000000A
+| USB_DEVICE_SS
+| `0`.
+
+| 0x0000000B
+| USB_OTG
+| Current USB role of the dual-role port.
+----
+0: None.
+1: Host.
+2: Device.
+----
+
+| 0x0000000C
+| UFS_HS_A
+| MIPI M-PHY high speed gear.
+----
+0: Unspecified.
+1: HS-G1.
+2: HS-G2.
+3: HS-G3.
+4: HS-G4.
+5: HS-G5.
+6: HS-G6.
+----
+
+| 0x0000000D
+| UFS_HS_B
+| MIPI M-PHY high speed gear, encoded as for `UFS_HS_A`.
+
+| 0x0000000E
+| PCIE
+| PCIe role.
+----
+0: Unspecified.
+1: Root complex.
+2: Endpoint.
+3: Bifurcation.
+----
+
+| 0x0000000F
+| ETHERNET
+| Ethernet MAC to PHY interface.
+----
+0: Unspecified.
+1: Internal.
+2: MII.
+3: GMII.
+4: SGMII.
+5: TBI.
+6: Reverse MII.
+7: RMII.
+8: Reverse RMII.
+9: RGMII.
+10: RGMII with internal RX and TX delays.
+11: RGMII with internal RX delay.
+12: RGMII with internal TX delay.
+13: RTBI.
+14: SMII.
+15: XGMII.
+16: XLGMII.
+17: MoCA.
+18: PSGMII.
+19: QSGMII.
+20: TRGMII.
+21: 100BASE-X.
+22: 1000BASE-X.
+23: 2500BASE-X.
+24: 5GBASE-R.
+25: RXAUI.
+26: XAUI.
+27: 10GBASE-R (also XFI and SFI).
+28: 25GBASE-R.
+29: USXGMII.
+30: 10GBASE-KR with Clause 73 auto-negotiation.
+31: QUSGMII.
+32: 1000BASE-KX.
+33: 10G-QXGMII.
+34: 50GBASE-R.
+35: LAUI.
+36: 100GBASE-P.
+37: MII-Lite.
+----
+
+| 0x00000010
+| MIPI_DPHY
+| `0`.
+
+| 0x00000011
+| SATA
+| `0`.
+
+| 0x00000012
+| LVDS
+| `0`.
+
+| 0x00000013
+| DP
+| DisplayPort variant.
+----
+0: DisplayPort.
+1: Embedded DisplayPort (eDP).
+----
+
+| 0x00000014
+| HDMI
+| HDMI link mode.
+----
+0: TMDS.
+1: FRL.
+----
+
+| 0x00000015
+| TBT
+| Thunderbolt generation.
+----
+0: Unspecified.
+1: Thunderbolt 1.
+2: Thunderbolt 2.
+3: Thunderbolt 3.
+4: Thunderbolt 4.
+5: Thunderbolt 5.
+----
+
+| 0x00000016 - 0x7FFFFFFF
+| _Reserved_
+| Reserved for future use.
+
+| 0x80000000 - 0xFFFFFFFF
+| _Implementation specific_
+| Implementation-specific.
+|===
+
+[#phy-media]
+==== PHY Media
+Some PHYs, such as Ethernet SerDes, require the type of medium connected to them
+in order to tune their electrical parameters. The media type is encoded as a
+32-bit `MEDIA` value.
+
+[#table_phy_media]
+.PHY Media
+[cols="2, 3, 6", width=100%, align="center", options="header"]
+|===
+| MEDIA
+| Name
+| Description
+
+| 0x00000000
+| DEFAULT
+| Default media of the PHY.
+
+| 0x00000001
+| SR
+| Short range optical media, for example an SFP optical module.
+
+| 0x00000002
+| DAC
+| Direct attach copper cable.
+
+| 0x00000003 - 0xFFFFFFFF
+| _Reserved_
+| Reserved for future use.
+|===
+
+[#phy-notifications]
+==== Notifications
+This service group does not support any events for notification.
+
+==== Service: PHY_ENABLE_NOTIFICATION (SERVICE_ID: 0x01)
+This service allows the application processor to subscribe to `PHY` service
+group notifications. The platform may optionally support notifications for
+events that may occur. The platform microcontroller can send these
+notification messages to the application processor if they are implemented
+and the application processor has subscribed to them. The supported events
+are described in <<phy-notifications>>.
+
+Refer to <<table_common_ennotification_request_data>> for Request Data and
+<<table_common_ennotification_response_data>> for Response Data.
+
+==== Service: PHY_GET_NUM_PHYS (SERVICE_ID: 0x02)
+This service returns the total number of PHYs in the system, including
+those that the requesting client is not permitted to access. This ensures
+that PHY IDs remain consistent across all clients.
+
+[#table_phy_getnumphys_request_data]
+.Request Data
+[cols="1", width=100%, align="center", options="header"]
+|===
+| NA
+|===
+
+[#table_phy_getnumphys_response_data]
+.Response Data
+[cols="1, 2, 1, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="2,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+!===
+- Other errors <<table_error_codes>>.
+
+| 1
+| NUM_PHYS
+| uint32
+| Number of PHYs.
+|===
+
+==== Service: PHY_GET_ATTRIBUTES (SERVICE_ID: 0x03)
+This service is used to query the attributes of a PHY.
+
+[#table_phy_getattrs_request_data]
+.Request Data
+[cols="1, 2, 1, 7", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| PHY_ID
+| uint32
+| PHY ID.
+|===
+
+[#table_phy_getattrs_response_data]
+.Response Data
+[cols="1, 3, 2, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="6,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! `PHY_ID` is invalid.
+
+! RPMI_ERR_DENIED
+! The client is not allowed to access the PHY.
+!===
+- Other errors <<table_error_codes>>.
+
+| 1
+| FLAGS
+| uint32
+|
+[cols="2,5a", options="header"]
+!===
+! Bits
+! Description
+
+! [31:5]
+! _Reserved_ and must be `0`.
+
+! [4]
+! CONFIGURE
+
+----
+0b1: PHY_CONFIGURE is supported.
+0b0: PHY_CONFIGURE is not supported.
+----
+
+! [3]
+! CALIBRATE
+
+----
+0b1: PHY_CALIBRATE is supported.
+0b0: PHY_CALIBRATE is not supported.
+----
+
+! [2]
+! RESET
+
+----
+0b1: PHY_RESET is supported.
+0b0: PHY_RESET is not supported.
+----
+
+! [1]
+! SET_SPEED
+
+----
+0b1: PHY_SET_SPEED is supported.
+0b0: PHY_SET_SPEED is not supported.
+----
+
+! [0]
+! SET_MEDIA
+
+----
+0b1: PHY_SET_MEDIA is supported.
+0b0: PHY_SET_MEDIA is not supported.
+----
+!===
+
+| 2
+| BUS_WIDTH
+| uint32
+| Width in bits of the data path between the PHY and the controller, or `0`
+if not applicable.
+
+| 3
+| MAX_LINK_RATE
+| uint32
+| Maximum link rate supported by the PHY, in kilobits per second (kbit/s), or
+`0` if not applicable.
+
+| 4:7
+| PHY_NAME
+| uint8[16]
+| PHY name, a NULL-terminated ASCII string up to 16-bytes.
+|===
+
+==== Service: PHY_INIT (SERVICE_ID: 0x04)
+This service is used to initialize a PHY.
+
+[#table_phy_init_request_data]
+.Request Data
+[cols="1, 2, 1, 7", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| PHY_ID
+| uint32
+| PHY ID.
+|===
+
+[#table_phy_init_response_data]
+.Response Data
+[cols="1, 2, 1, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="6,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! `PHY_ID` is invalid.
+
+! RPMI_ERR_DENIED
+! The client is not allowed to access the PHY.
+
+! RPMI_ERR_HW_FAULT
+! Failed due to hardware error.
+
+! RPMI_ERR_TIMEOUT
+! The PHY did not complete its initialization in time.
+!===
+- Other errors <<table_error_codes>>.
+|===
+
+==== Service: PHY_EXIT (SERVICE_ID: 0x05)
+This service is used to de-initialize a PHY. The application processor must
+power off the PHY using `PHY_POWER_OFF` before calling this service.
+
+[#table_phy_exit_request_data]
+.Request Data
+[cols="1, 2, 1, 7", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| PHY_ID
+| uint32
+| PHY ID.
+|===
+
+[#table_phy_exit_response_data]
+.Response Data
+[cols="1, 2, 1, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="6,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! `PHY_ID` is invalid.
+
+! RPMI_ERR_DENIED
+! The client is not allowed to access the PHY.
+
+! RPMI_ERR_INVALID_STATE
+! The PHY is powered on.
+
+! RPMI_ERR_HW_FAULT
+! Failed due to hardware error.
+!===
+- Other errors <<table_error_codes>>.
+|===
+
+==== Service: PHY_POWER_ON (SERVICE_ID: 0x06)
+This service is used to power on a PHY. The application processor must
+initialize the PHY using `PHY_INIT` before calling this service.
+
+[#table_phy_poweron_request_data]
+.Request Data
+[cols="1, 2, 1, 7", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| PHY_ID
+| uint32
+| PHY ID.
+|===
+
+[#table_phy_poweron_response_data]
+.Response Data
+[cols="1, 2, 1, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="6,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! `PHY_ID` is invalid.
+
+! RPMI_ERR_DENIED
+! The client is not allowed to access the PHY.
+
+! RPMI_ERR_INVALID_STATE
+! The PHY is not initialized.
+
+! RPMI_ERR_HW_FAULT
+! Failed due to hardware error.
+
+! RPMI_ERR_TIMEOUT
+! The PHY did not power on in time (for example, because its PLL failed to lock).
+!===
+- Other errors <<table_error_codes>>.
+|===
+
+==== Service: PHY_POWER_OFF (SERVICE_ID: 0x07)
+This service is used to power off a PHY.
+
+[#table_phy_poweroff_request_data]
+.Request Data
+[cols="1, 2, 1, 7", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| PHY_ID
+| uint32
+| PHY ID.
+|===
+
+[#table_phy_poweroff_response_data]
+.Response Data
+[cols="1, 2, 1, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="6,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! `PHY_ID` is invalid.
+
+! RPMI_ERR_DENIED
+! The client is not allowed to access the PHY.
+
+! RPMI_ERR_HW_FAULT
+! Failed due to hardware error.
+!===
+- Other errors <<table_error_codes>>.
+|===
+
+==== Service: PHY_SET_MODE (SERVICE_ID: 0x08)
+This service is used to set the mode of a PHY. The modes are described in
+<<phy-modes>>. Setting the `INVALID` mode with `SUBMODE` equal to `0` must
+succeed and clears the current mode of the PHY.
+
+[#table_phy_setmode_request_data]
+.Request Data
+[cols="1, 2, 1, 7", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| PHY_ID
+| uint32
+| PHY ID.
+
+| 1
+| MODE
+| uint32
+| Mode to set. Refer to <<table_phy_modes>>.
+
+| 2
+| SUBMODE
+| uint32
+| Submode to set. Refer to <<table_phy_modes>>.
+|===
+
+[#table_phy_setmode_response_data]
+.Response Data
+[cols="1, 2, 1, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="6,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! `PHY_ID` is invalid, or `MODE` and `SUBMODE` are invalid or not supported
+by the PHY.
+
+! RPMI_ERR_DENIED
+! The client is not allowed to access the PHY.
+
+! RPMI_ERR_HW_FAULT
+! Failed due to hardware error.
+!===
+- Other errors <<table_error_codes>>.
+|===
+
+==== Service: PHY_SET_MEDIA (SERVICE_ID: 0x09)
+This service is used to set the media connected to a PHY. The media types are
+described in <<phy-media>>. This service is optional and supported only if
+the `SET_MEDIA` flag returned by `PHY_GET_ATTRIBUTES` is set.
+
+[#table_phy_setmedia_request_data]
+.Request Data
+[cols="1, 2, 1, 7", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| PHY_ID
+| uint32
+| PHY ID.
+
+| 1
+| MEDIA
+| uint32
+| Media to set. Refer to <<table_phy_media>>.
+|===
+
+[#table_phy_setmedia_response_data]
+.Response Data
+[cols="1, 2, 1, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="6,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! `PHY_ID` or `MEDIA` is invalid.
+
+! RPMI_ERR_NOT_SUPPORTED
+! The PHY does not support this service.
+
+! RPMI_ERR_DENIED
+! The client is not allowed to access the PHY.
+
+! RPMI_ERR_HW_FAULT
+! Failed due to hardware error.
+!===
+- Other errors <<table_error_codes>>.
+|===
+
+==== Service: PHY_SET_SPEED (SERVICE_ID: 0x0A)
+This service is used to set the link speed of a PHY within its current mode.
+This service is optional and supported only if the `SET_SPEED` flag returned
+by `PHY_GET_ATTRIBUTES` is set.
+
+[#table_phy_setspeed_request_data]
+.Request Data
+[cols="1, 2, 1, 7", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| PHY_ID
+| uint32
+| PHY ID.
+
+| 1
+| SPEED
+| uint32
+| Link speed, in kilobits per second (kbit/s). Must not exceed the
+`MAX_LINK_RATE` returned by `PHY_GET_ATTRIBUTES` when it is not `0`.
+|===
+
+[#table_phy_setspeed_response_data]
+.Response Data
+[cols="1, 2, 1, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="6,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! `PHY_ID` is invalid, or `SPEED` is not supported in the current mode.
+
+! RPMI_ERR_NOT_SUPPORTED
+! The PHY does not support this service.
+
+! RPMI_ERR_DENIED
+! The client is not allowed to access the PHY.
+
+! RPMI_ERR_HW_FAULT
+! Failed due to hardware error.
+!===
+- Other errors <<table_error_codes>>.
+|===
+
+==== Service: PHY_RESET (SERVICE_ID: 0x0B)
+This service is used to reset a PHY. After a successful reset, the PHY keeps
+its initialization state, power state, mode, media and speed. This service is
+optional and supported only if the `RESET` flag returned by
+`PHY_GET_ATTRIBUTES` is set.
+
+[#table_phy_reset_request_data]
+.Request Data
+[cols="1, 2, 1, 7", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| PHY_ID
+| uint32
+| PHY ID.
+|===
+
+[#table_phy_reset_response_data]
+.Response Data
+[cols="1, 2, 1, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="6,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! `PHY_ID` is invalid.
+
+! RPMI_ERR_NOT_SUPPORTED
+! The PHY does not support this service.
+
+! RPMI_ERR_DENIED
+! The client is not allowed to access the PHY.
+
+! RPMI_ERR_HW_FAULT
+! Failed due to hardware error.
+!===
+- Other errors <<table_error_codes>>.
+|===
+
+==== Service: PHY_CALIBRATE (SERVICE_ID: 0x0C)
+This service is used to calibrate a PHY, for example to tune its termination
+resistance or equalization. This service is optional and supported only if the
+`CALIBRATE` flag returned by `PHY_GET_ATTRIBUTES` is set.
+
+[#table_phy_calibrate_request_data]
+.Request Data
+[cols="1, 2, 1, 7", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| PHY_ID
+| uint32
+| PHY ID.
+|===
+
+[#table_phy_calibrate_response_data]
+.Response Data
+[cols="1, 2, 1, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="6,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! `PHY_ID` is invalid.
+
+! RPMI_ERR_NOT_SUPPORTED
+! The PHY does not support this service.
+
+! RPMI_ERR_DENIED
+! The client is not allowed to access the PHY.
+
+! RPMI_ERR_HW_FAULT
+! Failed due to hardware error.
+
+! RPMI_ERR_TIMEOUT
+! The calibration did not complete in time.
+!===
+- Other errors <<table_error_codes>>.
+|===
+
+==== Service: PHY_CONFIGURE (SERVICE_ID: 0x0D)
+This service is used to pass configuration data to a PHY, for example
+protocol-specific parameters such as the lane count, link rate, voltage swing
+or pre-emphasis of the PHY. The format and meaning of the configuration data
+are implementation-specific and known to the application processor through
+hardware description mechanisms such as Device Tree or ACPI. This service is
+optional and supported only if the `CONFIGURE` flag returned by
+`PHY_GET_ATTRIBUTES` is set.
+
+[#table_phy_configure_request_data]
+.Request Data
+[cols="1, 2, 1, 7", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| PHY_ID
+| uint32
+| PHY ID.
+
+| 1
+| DATA_LEN
+| uint32
+| Size of `DATA` in bytes. Must not exceed the size of the message DATA field
+minus 8 bytes.
+
+| 2
+| DATA
+| uint8[DATA_LEN]
+| Implementation-specific configuration data.
+|===
+
+[#table_phy_configure_response_data]
+.Response Data
+[cols="1, 2, 1, 7a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+
+[cols="6,5", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! `PHY_ID` or `DATA_LEN` is invalid, or `DATA` is invalid or not supported by
+the PHY.
+
+! RPMI_ERR_NOT_SUPPORTED
+! The PHY does not support this service.
+
+! RPMI_ERR_DENIED
+! The client is not allowed to access the PHY.
+
+! RPMI_ERR_HW_FAULT
+! Failed due to hardware error.
+!===
+- Other errors <<table_error_codes>>.
+|===
