@@ -17,6 +17,7 @@
 | PuC   | Platform Microcontroller
 | RERI  | RAS Error Record Register Interface
 | RAS   | Reliability, Availability, and Serviceability
+| RDI   | Remote Device Interface
 | REE   | Rich Execution Environment
 | SBI   | Supervisor Binary Interface
 | SSE   | Supervisor Software Events

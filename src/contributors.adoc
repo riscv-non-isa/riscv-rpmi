@@ -5,5 +5,5 @@ This RISC-V specification has been contributed to directly or indirectly by:
 [%hardbreaks]
 
 
-Anup Patel, Christian Bolis, Himanshu Chauhan, Joshua Yeong, Ley Foon Tan, Rahul Pathak, Samuel Holland, Subrahmanya Lingappa, Yong Li
+Anup Patel, Christian Bolis, Himanshu Chauhan, Joshua Yeong, Ley Foon Tan, Prajwal N, Rahul Pathak, Samuel Holland, Srinivas Ramana, Subrahmanya Lingappa, Sunil V L, Yong Li
 

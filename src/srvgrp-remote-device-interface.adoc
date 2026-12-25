@@ -1,0 +1,621 @@
+:path: src/
+:imagesdir: ../images
+
+ifdef::rootpath[]
+:imagesdir: {rootpath}{path}{imagesdir}
+endif::rootpath[]
+
+ifndef::rootpath[]
+:rootpath: ./../
+endif::rootpath[]
+
+=== Service Group - REMOTE_DEVICE_INTERFACE (SERVICEGROUP_ID: 0x0012)
+
+The REMOTE_DEVICE_INTERFACE service group lets application processors access
+device registers that are not directly accessible to them and perform
+device-specific operations for supported device types.
+
+Each exposed device has a unique 32-bit `DEVICE_ID`. Its descriptor reports
+common properties and may include a device-specific descriptor selected by
+`DEVICE_TYPE`.
+
+The device descriptor format is as follows.
+
+[#table_rdi_device_descriptor]
+.Device Descriptor Layout
+[cols="3, 13, 6, 20a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| DEVICE_ATTRIBUTE
+| uint32
+| Encodes the device type and supported access widths:
+[cols="4, 20a", options="header"]
+!===
+! Bits
+! Field and description
+
+! [31:22]
+! `RESERVED` — Must be zero.
+
+! 21
+! `FAST_CHANNEL_ADDR_VALID` — Indicates whether `FAST_CHANNEL_ADDR_LOW` and
+  `FAST_CHANNEL_ADDR_HIGH` are valid. `1` means valid and a read-only
+  fast-channel is available; `0` means invalid and the fields must be ignored.
+
+! 20
+! `DEVICE_SPECIFIC_OFFSET_VALID` — Indicates whether
+  `DEVICE_SPECIFIC_OFFSET` is valid. `1` means valid; `0` means invalid and
+  must be ignored.
+
+! [19:16]
+! `ACCESS_WIDTHS` — Four-bit mask of supported access widths. +
+  bit [16]: 1-byte access; +
+  bit [17]: 2-byte access; +
+  bit [18]: 4-byte access; +
+  bit [19]: 8-byte access.
+
+! [15:0]
+! `DEVICE_TYPE` — Device type encoding. +
+  `0x0000` is reserved. +
+  `0x0001` selects CBQRI, whose device-specific descriptor is defined in
+  <<table_rdi_cbqri_descriptor>>. +
+  `0x0002`-`0x7FFF` are reserved for future use. +
+  `0x8000`-`0xFFFF` are implementation-specific.
+!===
+
+| 1
+| REGISTER_SPACE_SIZE
+| uint32
+| Size in bytes of the device's register space. The size must be non-zero;
+  valid byte offsets are less than this size.
+
+| 2:3
+| MAX_TIMEOUT
+| uint32[2]
+| Maximum timeout accepted for poll operations, in microseconds, with the low
+  word first. A value of zero permits immediate polls only. A requested timeout
+  must not exceed this value.
+
+| 4
+| FAST_CHANNEL_ADDR_LOW
+| uint32
+| Lower 32 bits of the physical address of the device's read-only fast-channel.
+  This field is valid only when `FAST_CHANNEL_ADDR_VALID` is set in
+  `DEVICE_ATTRIBUTE`.
+
+| 5
+| FAST_CHANNEL_ADDR_HIGH
+| uint32
+| Upper 32 bits of the physical address of the device's read-only fast-channel.
+  This field is valid only when `FAST_CHANNEL_ADDR_VALID` is set in
+  `DEVICE_ATTRIBUTE`. The channel size is `REGISTER_SPACE_SIZE`.
+
+| 6:9
+| DEVICE_NAME
+| uint8[16]
+| NUL-terminated ASCII device name in a 16-byte field.
+
+| 10
+| DEVICE_SPECIFIC_OFFSET
+| uint32
+| Word offset in `DEVICE_DESCRIPTOR` where the device-specific descriptor
+  begins. This field is valid only when `DEVICE_SPECIFIC_OFFSET_VALID` is set
+  in `DEVICE_ATTRIBUTE`.
+|===
+
+Word indices in a device-specific descriptor are relative to the start of that
+descriptor.
+
+CBQRI device-specific descriptor is defined below.
+
+[#table_rdi_cbqri_descriptor]
+.CBQRI Device-Specific Descriptor (`DEVICE_TYPE = 0x0001`)
+[cols="4, 14, 6, 15a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| CBQRI_CONTROLLER_TYPE
+| uint32
+| CBQRI controller subtype: `0` capacity controller; `1` bandwidth
+  controller; other values are reserved.
+
+| 1
+| RCID_BASE
+| uint32
+| Lowest RCID available through this device.
+
+| 2
+| RCID_COUNT
+| uint32
+| Number of consecutive RCIDs available through this device, starting at
+  `RCID_BASE`.
+
+| 3
+| MCID_BASE
+| uint32
+| Lowest MCID available for usage monitoring through this device.
+
+| 4
+| MCID_COUNT
+| uint32
+| Number of consecutive MCIDs available for usage monitoring, starting at
+  `MCID_BASE`. Zero means usage monitoring is not supported, and
+  `MCID_BASE` is ignored.
+
+| 5
+| MIN_BLOCKS_PER_RCID
+| uint32
+| Minimum number of blocks required for a non-zero allocation to an RCID and,
+  when applicable, access type. The block unit is capacity blocks for a
+  capacity controller and bandwidth blocks for a bandwidth controller. This
+  value is zero if allocation is not supported; otherwise it is at least one.
+  Report the controller's actual minimum.
+|===
+
+`RCID_BASE`/`RCID_COUNT` and `MCID_BASE`/`MCID_COUNT` report the
+platform-discovered identifier ranges available through this device; each
+range may cover only part of the controller's identifier space. These ranges
+and the minimum allocation (`MIN_BLOCKS_PER_RCID`) are platform-discovered and
+not reported by CBQRI capability registers. The controller version,
+`NCBLKS`, `NBWBLKS`, `MRBWB`, and feature flags are read from those registers
+through register-access requests (cite:[CBQRI]).
+
+==== Register Read Fast-channel
+
+When `FAST_CHANNEL_ADDR_VALID` is set, the device provides a read-only mirror
+of its register space. The application processor may read it to obtain
+register values. The fast-channel is for reads only and does not support
+register writes. Reads access shared memory rather than the device registers;
+side effects such as clear-on-read, read-to-acknowledge, and FIFO-pop are not
+supported by the fast-channel and are not triggered by mirror reads.
+
+The channel is a byte array of `REGISTER_SPACE_SIZE` bytes. Its 64-bit
+physical address is formed from `FAST_CHANNEL_ADDR_HIGH` and
+`FAST_CHANNEL_ADDR_LOW`. Configure its memory attributes as required by the
+shared-memory fast-channel rules in <<transport_shared_memory_fastchannels>>.
+At each register-space byte offset, the channel contains the current register
+value in little-endian format using that register's access width. The
+application processor must read each register using its defined access width,
+which must be advertised in `ACCESS_WIDTHS`; the byte offset must be a
+multiple of that width. Values at unimplemented offsets are undefined, and the
+platform must not expose values unavailable through register-access requests.
+
+The platform must update the mirror whenever a register changes, including
+changes from register writes and their side effects, autonomous device
+activity, and other device or platform events. Before completing a request
+that changes registers, it must update the affected registers and any
+registers changed as a side effect. This also applies to completed operations
+before a later operation in the same request fails. After a successful
+modifying request returns, subsequent fast-channel reads must observe its
+changes.
+
+The mirror is not an atomic multi-register snapshot; concurrent reads may
+observe values from different update times. The read-only channel has no
+doorbell.
+
+The following table lists the services in the REMOTE_DEVICE_INTERFACE service
+group:
+
+[#table_rdi_services]
+.REMOTE_DEVICE_INTERFACE Services
+[cols="3, 8, 4, 5", width=100%, align="center", options="header"]
+|===
+| Service ID
+| Service Name
+| Request Type
+| Introduced in
+
+| 0x01
+| RDI_ENABLE_NOTIFICATION
+| NORMAL_REQUEST
+| 2.0
+
+| 0x02
+| RDI_GET_DEVICES
+| NORMAL_REQUEST
+| 2.0
+
+| 0x03
+| RDI_GET_DEVICE_DESCRIPTOR
+| NORMAL_REQUEST
+| 2.0
+
+| 0x04
+| RDI_OPERATIONS
+| NORMAL_REQUEST
+| 2.0
+
+|===
+
+[#rdi-notifications]
+==== Notifications
+
+This service group does not define any events for notification.
+
+==== Service: RDI_ENABLE_NOTIFICATION (SERVICE_ID: 0x01)
+
+Allows the application processor to subscribe to notifications for this service
+group. No events are currently defined; request and response fields use the
+common notification format in <<table_common_ennotification_request_data>> and
+<<table_common_ennotification_response_data>>.
+
+==== Service: RDI_GET_DEVICES (SERVICE_ID: 0x02)
+
+Returns 32-bit device IDs that are unique within the
+REMOTE_DEVICE_INTERFACE service group; IDs need not be contiguous. Use
+`RDI_GET_DEVICE_DESCRIPTOR` for device properties.
+If the list spans responses, advance `START_INDEX` by `RETURNED` until
+`REMAINING` is zero.
+
+[#table_rdi_getdevices_request_data]
+.Request Data
+[cols="4, 10, 6, 19a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| START_INDEX
+| uint32
+| Zero-based index of the first device record to return.
+|===
+
+[#table_rdi_getdevices_response_data]
+.Response Data
+[cols="4, 10, 6, 19a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+[cols="19, 8a", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! `START_INDEX` is greater than the number of devices.
+!===
+- Other errors <<table_error_codes>>.
+
+| 1
+| REMAINING
+| uint32
+| Number of device IDs remaining after those returned in this response.
+
+| 2
+| RETURNED
+| uint32
+| Number of device IDs returned in this response.
+
+| 3...
+| DEVICE_ID[N]
+| uint32[N]
+| `N` is the number of device IDs returned in this response. Each ID is a
+  32-bit value.
+|===
+
+==== Service: RDI_GET_DEVICE_DESCRIPTOR (SERVICE_ID: 0x03)
+
+This service returns a device descriptor as an array of uint32 words. The
+descriptor layout is defined in <<table_rdi_device_descriptor>>. If the
+complete descriptor does not fit in one response, the platform returns as many
+words as fit. For one descriptor retrieval, the application processor must use
+the same `DEVICE_ID` in every request and advance `START_INDEX` by `RETURNED`
+after each response until `REMAINING` is zero.
+
+[#table_rdi_getdevicedescriptor_request_data]
+.Request Data
+[cols="4, 10, 6, 19a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| DEVICE_ID
+| uint32
+| 32-bit device identifier returned by `RDI_GET_DEVICES`.
+
+| 1
+| START_INDEX
+| uint32
+| Zero-based index of the first uint32 word in the device descriptor array to
+  return. Use `0` for the first call and advance by `RETURNED` on subsequent
+  calls. An index greater than the descriptor length is invalid.
+|===
+
+[#table_rdi_getdevicedescriptor_response_data]
+.Response Data
+[cols="4, 10, 6, 19a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return error code.
+[cols="19, 8a", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! Service completed successfully.
+
+! RPMI_ERR_INVALID_PARAM
+! `DEVICE_ID` is invalid or `START_INDEX` is greater than the number of words
+  in the device descriptor.
+
+! RPMI_ERR_NOT_SUPPORTED
+! The device type is not supported by this implementation.
+!===
+- Other errors <<table_error_codes>>.
+
+| 1
+| REMAINING
+| uint32
+| Number of device descriptor words remaining after those returned in this
+  response.
+
+| 2
+| RETURNED
+| uint32
+| Number of device descriptor words returned in this response.
+
+| 3...
+| DEVICE_DESCRIPTOR[N]
+| uint32[N]
+| `N` is the number of words returned, equal to `RETURNED`. The words are
+  consecutive entries from the device descriptor, starting at `START_INDEX`.
+|===
+
+==== Service: RDI_OPERATIONS (SERVICE_ID: 0x04)
+
+This service executes operations sequentially and stops at the first failure.
+The batch is non-atomic, so earlier operations may have taken effect and are
+not rolled back. Unimplemented or inaccessible register offsets may return an
+error.
+
+[#table_rdi_operations_request_data]
+.Request Data
+[cols="4, 10, 6, 19a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| DEVICE_ID
+| uint32
+| Device identifier returned by `RDI_GET_DEVICES`; applies to every operation
+  in this request.
+
+| 1
+| NUM_OPS
+| uint32
+| Number of operation elements in the array; must be non-zero.
+
+| 2...
+| OP[NUM_OPS]
+| uint32[]
+| `NUM_OPS` consecutive, variable-length operation elements with no padding.
+  Each element contains a `CONTROL` word followed by the number of parameter
+  words given by its `METHOD_DATA_SIZE`; see
+  <<table_rdi_operations_element>> and <<table_rdi_operations_parameters>>.
+  The operation array and the complete result array must fit in their
+  respective RPMI messages; split larger batches across requests.
+|===
+
+Word indices in each operation element are relative to the start of that
+element.
+
+[#table_rdi_operations_element]
+.RDI_OPERATIONS Operation Element
+[cols="4, 10, 6, 19a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| CONTROL
+| uint32
+| Operation method and access width, encoded as defined in
+  <<table_rdi_operations_control>>.
+
+| 1...
+| METHOD_DATA
+| uint32[M]
+| `M` parameter words defined by the control method; see
+  <<table_rdi_operations_parameters>>.
+|===
+
+[#table_rdi_operations_control]
+.RDI_OPERATIONS CONTROL Word
+[cols="2, 5, 13a", width=100%, align="center", options="header"]
+|===
+| Bits
+| Name
+| Description
+
+| [31:19]
+| RESERVED
+| Reserved and must be zero.
+
+| [18:14]
+| METHOD_DATA_SIZE (M)
+| Number of uint32 words in `METHOD_DATA`. It must match the count listed for
+  the selected control method in <<table_rdi_operations_parameters>>, or the
+  count defined by `DEVICE_TYPE` for `DEVICE_SPECIFIC_OPERATION`. Values from
+  0 to 31 are representable.
+
+| [13:12]
+| ACCESS_WIDTH
+| `0x0`: 1 byte. +
+  `0x1`: 2 bytes. +
+  `0x2`: 4 bytes. +
+  `0x3`: 8 bytes. +
+  For standard register methods, selects the register access size and must be
+  advertised in `ACCESS_WIDTHS`. The byte offset must be naturally aligned to
+  this width, and the access must fit within `REGISTER_SPACE_SIZE`. For
+  `DEVICE_SPECIFIC_OPERATION`, interpretation and validation are defined by
+  `DEVICE_TYPE`; the field may be ignored if the operation does not require an
+  access width.
+
+| [11:0]
+| METHOD
+| `0x000`: READ. +
+  `0x001`: WRITE. +
+  `0x002`: POLL_SET. +
+  `0x003`: POLL_RESET. +
+  `0x004`: POLL_SET_MODIFY_WRITE. +
+  `0x005`: POLL_RESET_MODIFY_WRITE. +
+  `0x006`: DEVICE_SPECIFIC_OPERATION. +
+  `0x007`-`0xFFF`: reserved.
+|===
+
+[#table_rdi_operations_parameters]
+.RDI_OPERATIONS METHOD_DATA by Control Method
+[cols="9, 8, 10a", width=100%, align="center", options="header"]
+|===
+| Control Method
+| Parameters in METHOD_DATA (wire order)
+| Operation
+
+| READ
+| `OFFSET`
+| For standard register methods, `OFFSET` is the byte offset in the device's
+  register space. Reads the register at that offset.
+
+| WRITE
+| `OFFSET`, `VALUE_LO`; `VALUE_HI` for 8-byte access
+| Writes the supplied value.
+
+| POLL_SET
+| `OFFSET`, `TIMEOUT_LOW`, `TIMEOUT_HIGH`, `POLL_MASK_LO`; `POLL_MASK_HI` for 8-byte access
+| Waits until `(REGISTER_VALUE & POLL_MASK) == POLL_MASK`, polling at an
+implementation-defined interval. `TIMEOUT_LOW` and `TIMEOUT_HIGH` encode an
+unsigned 64-bit timeout in microseconds from operation start; it must not
+exceed the device's `MAX_TIMEOUT`. A zero timeout performs one immediate read
+and returns `RPMI_ERR_TIMEOUT` if the condition does not match. A zero
+`POLL_MASK` matches immediately for either poll condition.
+
+| POLL_RESET
+| `OFFSET`, `TIMEOUT_LOW`, `TIMEOUT_HIGH`, `POLL_MASK_LO`; `POLL_MASK_HI` for 8-byte access
+| Waits until `(~REGISTER_VALUE & POLL_MASK) == POLL_MASK`, using the polling
+and timeout behavior defined for `POLL_SET`.
+
+| POLL_SET_MODIFY_WRITE
+| `OFFSET`, `TIMEOUT_LOW`, `TIMEOUT_HIGH`, `POLL_MASK_LO`, `SET_MASK_LO`,
+  `RESET_MASK_LO`; for 8-byte access, each mask also has a high word after its
+  low word
+| Uses the polling and timeout behavior defined for `POLL_SET`, then writes
+  `(REGISTER_VALUE & ~RESET_MASK) \| SET_MASK`. `SET_MASK` wins for bits set
+  in both masks.
+
+| POLL_RESET_MODIFY_WRITE
+| `OFFSET`, `TIMEOUT_LOW`, `TIMEOUT_HIGH`, `POLL_MASK_LO`, `SET_MASK_LO`,
+  `RESET_MASK_LO`; for 8-byte access, each mask also has a high word after its
+  low word
+| Uses the polling and timeout behavior defined for `POLL_RESET`, then writes
+  `(REGISTER_VALUE & ~RESET_MASK) \| SET_MASK`. `SET_MASK` wins for bits set
+  in both masks.
+
+| DEVICE_SPECIFIC_OPERATION
+| Defined by `DEVICE_TYPE`
+| `DEVICE_TYPE` defines the parameters and their required count, which must
+  match `METHOD_DATA_SIZE` (0 to 31 words).
+|===
+
+`READ`, `POLL_SET`, and `POLL_RESET` return the observed register value;
+`WRITE` returns zero, and either modify-write method returns the value written.
+Standard result width follows `ACCESS_WIDTH`. For
+`DEVICE_SPECIFIC_OPERATION`, `DEVICE_TYPE` defines the result value and width
+(up to 8 bytes), which need not match `ACCESS_WIDTH`. Results up to 4 bytes use
+one word; wider results use low word then high word. If any result uses two
+words, all result entries use two; unused high bits are zero. Results follow
+operation order.
+
+[#table_rdi_operations_response_data]
+.Response Data
+[cols="3, 6, 5, 19a", width=100%, align="center", options="header"]
+|===
+| Word
+| Name
+| Type
+| Description
+
+| 0
+| STATUS
+| int32
+| Return status. If an operation fails, this is the error for the operation
+  identified by `FAILED_INDEX`.
+[cols="14, 13a", options="header"]
+!===
+! Error Code
+! Description
+
+! RPMI_SUCCESS
+! All operations completed successfully. A result is returned for every
+  operation.
+
+! RPMI_ERR_INVALID_PARAM
+! A request or operation field or parameter is invalid under the standard
+  method or `DEVICE_TYPE` definition, including a timeout greater than the
+  device's `MAX_TIMEOUT`.
+
+! RPMI_ERR_NOT_SUPPORTED
+! The device, access width, or operation is not supported.
+
+! RPMI_ERR_DENIED
+! Access required by the operation is not permitted.
+
+! RPMI_ERR_HW_FAULT
+! A hardware error occurred during an operation.
+
+! RPMI_ERR_TIMEOUT
+! A POLL_SET, POLL_RESET, POLL_SET_MODIFY_WRITE, or
+  POLL_RESET_MODIFY_WRITE operation timed out.
+!===
+- Other errors <<table_error_codes>>.
+
+| 1
+| FAILED_INDEX
+| uint32
+| Valid whenever `STATUS` reports failure. Contains the zero-based index of
+  the operation that failed, regardless of the reason for the failure. Ignore
+  this field when `STATUS` is `RPMI_SUCCESS`. An invalid `DEVICE_ID` sets this
+  field to `0` and prevents all operations.
+
+| 2...
+| RESULT[N]
+| uint32[N] or uint32[N][2]
+| `N` is the number of operation results returned: all operations on success,
+  or operations preceding `FAILED_INDEX` on failure.
+|===
